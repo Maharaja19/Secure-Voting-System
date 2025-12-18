@@ -1,0 +1,40 @@
+import axios from 'axios';
+
+const api = axios.create({
+    baseURL: 'http://localhost:5000/api',
+    // Remove default Content-Type to let axios set it automatically based on request data
+});
+
+// Add a request interceptor
+api.interceptors.request.use(
+    (config) => {
+        const token = localStorage.getItem('token');
+        if (token) {
+            config.headers['Authorization'] = `Bearer ${token}`;
+        }
+        // For FormData, let browser set Content-Type with boundary
+        if (config.data instanceof FormData) {
+            delete config.headers['Content-Type'];
+        }
+        return config;
+    },
+    (error) => {
+        return Promise.reject(error);
+    }
+);
+
+// Add a response interceptor
+api.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        if (error.response && error.response.status === 401) {
+            // Clear token if unauthorized
+            // localStorage.removeItem('token');
+            // window.location.href = '/login'; 
+            // Commented out to prevent redirect loops during dev, better to handle in context
+        }
+        return Promise.reject(error);
+    }
+);
+
+export default api;

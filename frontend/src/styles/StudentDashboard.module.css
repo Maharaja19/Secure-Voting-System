@@ -1,0 +1,221 @@
+.dashboard {
+    min-height: 100vh;
+    background-color: var(--background);
+}
+
+.container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: var(--spacing-2xl) var(--spacing-lg);
+    padding-bottom: 6rem;
+}
+
+.titleSection {
+    text-align: center;
+    margin-bottom: 3rem;
+}
+
+.pageTitle {
+    font-size: 2.5rem;
+    font-weight: 900;
+    color: var(--text-main);
+    margin: 0;
+    letter-spacing: -0.04em;
+}
+
+.statusBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 20px;
+    border-radius: 100px;
+    font-weight: 700;
+    margin-top: 1.5rem;
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    box-shadow: var(--shadow-sm);
+}
+
+.statusOngoing {
+    background: var(--primary-light);
+    color: var(--primary);
+    border: 1px solid var(--primary);
+}
+
+.statusOther {
+    background: var(--surface);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+}
+
+.otpCard {
+    margin-bottom: 3rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: var(--spacing-xl);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-xl);
+    position: relative;
+    overflow: hidden;
+}
+
+.otpCard::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    background: var(--primary);
+}
+
+.otpContent {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+}
+
+.otpValue {
+    background: var(--background);
+    padding: 1.25rem 2.5rem;
+    border-radius: var(--radius-lg);
+    font-size: 2.25rem;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--primary);
+    border: 1px solid var(--border);
+    box-shadow: inset var(--shadow-sm);
+}
+
+.noOtpCard {
+    margin-bottom: 3rem;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    color: #b45309;
+    padding: 1.25rem;
+    border-radius: var(--radius-lg);
+    text-align: center;
+    font-weight: 500;
+}
+
+.votingLayout {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 3rem;
+    align-items: start;
+}
+
+.postCard {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: var(--spacing-xl);
+    margin-bottom: 2.5rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.postTitle {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--text-main);
+    margin-bottom: 2rem;
+    letter-spacing: -0.02em;
+}
+
+.candidatesGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--spacing-md);
+}
+
+.candidateOption {
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 2rem 1.5rem;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.candidateOption:hover {
+    border-color: var(--primary);
+    background: var(--surface);
+    transform: translateY(-5px);
+    box-shadow: var(--shadow-lg);
+}
+
+.candidateSelected {
+    border: 2px solid var(--primary);
+    background: var(--primary-light);
+    box-shadow: 0 0 0 4px var(--primary-light);
+}
+
+.candidateName {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.selectedLabel {
+    color: var(--primary);
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    margin-top: 1rem;
+    letter-spacing: 0.05em;
+}
+
+.votingSidebar {
+    position: sticky;
+    top: 100px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: var(--spacing-xl);
+    box-shadow: var(--shadow-xl);
+}
+
+.confirmationBox {
+    margin-bottom: 2rem;
+    padding: 1.25rem;
+    background: var(--background);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+}
+
+.warningBox {
+    background: rgba(239, 68, 68, 0.05);
+    color: var(--error);
+    padding: 1rem;
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    margin-bottom: 1.5rem;
+    display: flex;
+    gap: 10px;
+    font-weight: 500;
+    border: 1px solid rgba(239, 68, 68, 0.1);
+}
+
+.inactiveCard {
+    text-align: center;
+    padding: 6rem 3rem;
+    background: var(--surface);
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-xl);
+}
+
+@media (max-width: 1024px) {
+    .votingLayout {
+        grid-template-columns: 1fr;
+    }
+
+    .votingSidebar {
+        position: static;
+    }
+}

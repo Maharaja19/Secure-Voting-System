@@ -1,0 +1,99 @@
+import { createContext, useState, useEffect, useContext } from 'react';
+import api from '../services/api';
+import PropTypes from 'prop-types';
+
+const AuthContext = createContext();
+
+export const useAuth = () => useContext(AuthContext);
+
+export const AuthProvider = ({ children }) => {
+    const [user, setUser] = useState(null);
+    const [role, setRole] = useState(null);
+    const [token, setToken] = useState(localStorage.getItem('token'));
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        if (token) {
+            // Decode token or fetch profile? 
+            // For simplicity, we persist user data in localStorage usually, but here we might just trust the token exists.
+            // However, we need 'role' to reroute.
+            const storedRole = localStorage.getItem('role');
+            const storedUser = localStorage.getItem('user');
+
+            if (storedRole && storedUser) {
+                setRole(storedRole);
+                setUser(JSON.parse(storedUser));
+            }
+        }
+        setLoading(false);
+    }, [token]);
+
+    // Removed manual registration - using Google OAuth only
+
+    const loginFaculty = async (email, password) => {
+        try {
+            const { data } = await api.post('/faculty/login', { email, password });
+            localStorage.setItem('token', data.token);
+            localStorage.setItem('role', data.role);
+            localStorage.setItem('user', JSON.stringify(data.user));
+            setToken(data.token);
+            setRole(data.role);
+            setUser(data.user);
+            return { success: true };
+        } catch (error) {
+            return {
+                success: false,
+                message: error.response?.data?.message || 'Login failed'
+            };
+        }
+    };
+
+    const loginStudent = async (email, referralCode) => {
+        try {
+            const { data } = await api.post('/student/login', { email, referralCode });
+            localStorage.setItem('token', data.token);
+            localStorage.setItem('role', data.role);
+            localStorage.setItem('user', JSON.stringify(data.user));
+            setToken(data.token);
+            setRole(data.role);
+            setUser(data.user);
+            return { success: true };
+        } catch (error) {
+            return {
+                success: false,
+                message: error.response?.data?.message || 'Login failed'
+            };
+        }
+    };
+
+    const logout = () => {
+        localStorage.removeItem('token');
+        localStorage.removeItem('role');
+        localStorage.removeItem('user');
+        setToken(null);
+        setRole(null);
+        setUser(null);
+        window.location.href = '/'; // Hard reload to clear states
+    };
+
+    const isAuthenticated = !!token;
+
+    return (
+        <AuthContext.Provider value={{
+            user,
+            role,
+            token,
+            loginFaculty,
+            loginStudent,
+            logout,
+            isAuthenticated,
+            loading
+        }}>
+            {children}
+        </AuthContext.Provider>
+    );
+};
+
+AuthProvider.propTypes = {
+    children: PropTypes.node.isRequired
+};
