@@ -2,8 +2,9 @@ import { useState } from 'react';
 import PropTypes from 'prop-types';
 import api from '../services/api';
 import { toast } from 'react-toastify';
-import { Plus, Trash2, Save, AlertCircle, FileText, Users, Calendar } from 'lucide-react';
+import { Plus, Trash2, Save, AlertCircle, FileText, Users, Calendar, CheckCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import confetti from 'canvas-confetti';
 import styles from '../styles/CreateElectionForm.module.css';
 
 const CreateElectionForm = ({ onSuccess }) => {
@@ -18,6 +19,7 @@ const CreateElectionForm = ({ onSuccess }) => {
     const [posts, setPosts] = useState([{ postName: '', candidates: [''] }]);
     const [loading, setLoading] = useState(false);
     const [errors, setErrors] = useState({});
+    const [isSuccess, setIsSuccess] = useState(false);
 
     const handlePostChange = (index, value) => {
         const newPosts = [...posts];
@@ -94,11 +96,24 @@ const CreateElectionForm = ({ onSuccess }) => {
                     candidates: p.candidates.map(c => ({ name: c.trim() }))
                 }))
             });
-            toast.success('Election created!');
-            onSuccess();
+
+            setIsSuccess(true);
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { y: 0.6 },
+                colors: ['#2563eb', '#9333ea', '#db2777']
+            });
+
+            setTimeout(() => {
+                setIsSuccess(false);
+                onSuccess();
+            }, 2500);
+
         } catch (error) {
             toast.error(error.response?.data?.message || 'Failed to create');
-        } finally { setLoading(false); }
+            setLoading(false);
+        }
     };
 
     const itemVariants = {
@@ -106,6 +121,49 @@ const CreateElectionForm = ({ onSuccess }) => {
         visible: { opacity: 1, y: 0 },
         exit: { opacity: 0, scale: 0.95 }
     };
+
+    if (isSuccess) {
+        return (
+            <motion.div
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="card"
+                style={{
+                    padding: '4rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    minHeight: '400px',
+                    textAlign: 'center'
+                }}
+            >
+                <motion.div
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: "spring", stiffness: 200, damping: 20, delay: 0.2 }}
+                >
+                    <CheckCircle size={80} color="#22c55e" strokeWidth={1.5} />
+                </motion.div>
+                <motion.h2
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.4 }}
+                    style={{ marginTop: '2rem', fontSize: '2rem', fontWeight: 800 }}
+                >
+                    Election Successfully Created
+                </motion.h2>
+                <motion.p
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ delay: 0.6 }}
+                    style={{ color: 'var(--text-secondary)', marginTop: '1rem' }}
+                >
+                    Redirecting to overview...
+                </motion.p>
+            </motion.div>
+        );
+    }
 
     return (
         <motion.div initial="hidden" animate="visible" variants={itemVariants} className="card" style={{ padding: '3rem' }}>

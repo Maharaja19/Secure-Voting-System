@@ -3,9 +3,10 @@ import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import Navbar from '../components/Navbar';
 import { toast } from 'react-toastify';
-import { Clock, CheckCircle, AlertTriangle, Send, BarChart2, ShieldCheck } from 'lucide-react';
+import { Clock, CheckCircle, AlertTriangle, Send, BarChart2, ShieldCheck, Lock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import confetti from 'canvas-confetti';
 import styles from '../styles/StudentDashboard.module.css';
 
 const StudentDashboard = () => {
@@ -16,6 +17,7 @@ const StudentDashboard = () => {
     const [otp, setOtp] = useState('');
     const [voting, setVoting] = useState(false);
     const [showOtpDisplay, setShowOtpDisplay] = useState(true);
+    const [voteSuccess, setVoteSuccess] = useState(false);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -56,8 +58,18 @@ const StudentDashboard = () => {
                 otp
             });
             setShowOtpDisplay(false);
-            toast.success(response.data.message);
-            setTimeout(() => { logout(); }, 2000);
+
+            // Success Animation
+            setVoteSuccess(true);
+            confetti({
+                particleCount: 150,
+                spread: 60,
+                origin: { y: 0.6 },
+                colors: ['#22c55e', '#ffffff'] // Green and White
+            });
+
+            // toast.success(response.data.message); // Optional if showing modal
+            setTimeout(() => { logout(); }, 3000);
         } catch (error) {
             toast.error(error.response?.data?.message || 'Voting failed');
             setVoting(false);
@@ -78,6 +90,39 @@ const StudentDashboard = () => {
         hidden: { opacity: 0, y: 10 },
         visible: { opacity: 1, y: 0 }
     };
+
+    if (voteSuccess) {
+        return (
+            <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className={styles.dashboard}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', flexDirection: 'column' }}
+            >
+                <motion.div
+                    initial={{ scale: 0.5, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ type: "spring", stiffness: 300, damping: 20 }}
+                    style={{ background: 'var(--card-bg)', padding: '3rem', borderRadius: '24px', textAlign: 'center', maxWidth: '500px', boxShadow: '0 20px 40px rgba(0,0,0,0.1)' }}
+                >
+                    <motion.div
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        transition={{ delay: 0.2, type: "spring" }}
+                        style={{ margin: '0 auto 2rem auto', width: '80px', height: '80px', background: '#22c55e', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                        <CheckCircle size={40} color="white" />
+                    </motion.div>
+                    <h1 style={{ marginBottom: '1rem', fontWeight: 800 }}>Vote Recorded!</h1>
+                    <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>
+                        Your ballot has been securely encrypted and stored. Thank you for participating in the democratic process.
+                    </p>
+                    <div className="loader" style={{ margin: '0 auto' }}></div>
+                    <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '1rem' }}>Logging out securely...</p>
+                </motion.div>
+            </motion.div>
+        );
+    }
 
     return (
         <div className={styles.dashboard}>
@@ -100,7 +145,7 @@ const StudentDashboard = () => {
                 {election.status === 'ONGOING' ? (
                     <div>
                         <AnimatePresence>
-                            {showOtpDisplay && (
+                            {showOtpDisplay && user.message && (
                                 <motion.div
                                     initial={{ opacity: 0, scale: 0.95 }}
                                     animate={{ opacity: 1, scale: 1 }}
@@ -110,14 +155,14 @@ const StudentDashboard = () => {
                                     <div className={styles.otpContent}>
                                         <div>
                                             <h3 style={{ fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <ShieldCheck size={20} /> Your Security Token
+                                                <ShieldCheck size={20} /> 📧 Check Your Email
                                             </h3>
                                             <p style={{ margin: '4px 0 0 0', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                                                Use this confidential OTP to authenticate your choices.
+                                                {user.message}
                                             </p>
-                                        </div>
-                                        <div className={styles.otpValue}>
-                                            {user.otp || 'CHECK EMAIL'}
+                                            <p style={{ margin: '12px 0 0 0', color: 'var(--primary)', fontSize: '0.85rem', fontWeight: 600 }}>
+                                                🕒 Your OTP expires in 10 minutes
+                                            </p>
                                         </div>
                                     </div>
                                 </motion.div>
@@ -141,6 +186,11 @@ const StudentDashboard = () => {
                                                             setSelectedVotes(prev => ({ ...prev, [post.postName]: candidate.name }));
                                                         }}
                                                         className={`${styles.candidateOption} ${isSelected ? styles.candidateSelected : ''}`}
+                                                        layout
+                                                        transition={{ layout: { duration: 0.2 } }}
+                                                        style={{
+                                                            boxShadow: isSelected ? '0 8px 24px -6px rgba(var(--primary-rgb), 0.4)' : 'none'
+                                                        }}
                                                     >
                                                         <div className={styles.candidateName}>{candidate.name}</div>
                                                         <AnimatePresence>
@@ -181,31 +231,57 @@ const StudentDashboard = () => {
                                         </div>
 
                                         <div style={{ marginBottom: '1.5rem' }}>
-                                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 800, marginBottom: '8px', color: 'var(--text-secondary)' }}>AUTHENTICATION OTP</label>
-                                            <input
-                                                type="password"
+                                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 800, marginBottom: '8px', color: 'var(--text-secondary)' }}>ENTER OTP FROM EMAIL</label>
+                                            <motion.input
+                                                whileFocus={{ scale: 1.05, borderColor: 'var(--primary)' }}
+                                                type="text"
                                                 className="form-input"
                                                 value={otp}
                                                 onChange={e => setOtp(e.target.value)}
-                                                placeholder="••••••"
+                                                placeholder="Enter 6-digit code"
                                                 required
-                                                style={{ textAlign: 'center', fontSize: '1.5rem', letterSpacing: '0.3rem' }}
+                                                maxLength={6}
+                                                style={{ textAlign: 'center', fontSize: '1.5rem', letterSpacing: '0.3rem', transition: 'all 0.2s' }}
                                             />
                                         </div>
 
                                         <div className={styles.warningBox}>
                                             <AlertTriangle size={18} />
-                                            <span>This action is final and recorded securely.</span>
+                                            <span>Your vote is final and cannot be changed.</span>
                                         </div>
 
-                                        <button
+                                        <motion.button
+                                            whileHover={!voting ? { scale: 1.02 } : {}}
+                                            whileTap={!voting ? { scale: 0.98 } : {}}
                                             type="submit"
                                             className="btn btn-primary btn-large"
-                                            style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+                                            style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', position: 'relative', overflow: 'hidden' }}
                                             disabled={voting}
                                         >
-                                            {voting ? 'Recording Votes...' : 'Cast Official Ballot'} <Send size={18} />
-                                        </button>
+                                            <AnimatePresence mode="wait">
+                                                {voting ? (
+                                                    <motion.div
+                                                        key="sending"
+                                                        initial={{ y: 20, opacity: 0 }}
+                                                        animate={{ y: 0, opacity: 1 }}
+                                                        exit={{ y: -20, opacity: 0 }}
+                                                        style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                                                    >
+                                                        <Lock size={18} className="spin-slow" /> Encrypting & Submitting...
+                                                    </motion.div>
+                                                ) : (
+                                                    <motion.div
+                                                        key="idle"
+                                                        initial={{ y: 20, opacity: 0 }}
+                                                        animate={{ y: 0, opacity: 1 }}
+                                                        exit={{ y: -20, opacity: 0 }}
+                                                        style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                                                    >
+                                                        Submit My Votes <Send size={18} />
+                                                    </motion.div>
+                                                )}
+                                            </AnimatePresence>
+                                        </motion.button>
                                     </form>
                                 )}
                             </motion.div>

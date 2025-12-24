@@ -50,6 +50,14 @@ const ElectionSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: "Faculty",
         required: true
+    },
+    reportPath: {
+        type: String,
+        default: null
+    },
+    reportGenerated: {
+        type: Boolean,
+        default: false
     }
 }, { timestamps: true });
 

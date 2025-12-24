@@ -4,7 +4,7 @@ const Student = require("../models/Student");
 const Election = require("../models/Election");
 const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
-const { sendOTPEmail } = require("../utils/emailService");
+const { sendOTPEmail, sendRegistrationEmail } = require("../utils/emailService");
 const { sendOTPSMS } = require("../utils/smsService");
 
 // Utils
@@ -156,23 +156,23 @@ const uploadExcel = async (req, res) => {
             });
             if (exists) continue;
 
-            // Generate OTP
+            // Generate OTP for this election (will be used at login)
             const { otp, hashedOtp } = await generateOtp();
 
-            // Create student record
+            // Create student record with OTP expiry placeholder (will be updated at login)
             const student = await Student.create({
                 name: Name,
                 email: Email,
                 rollNumber: RollNo,
-                phone: Phone || null, // Store phone if provided
+                phone: Phone || null,
                 otp: hashedOtp,
-                plainOtp: otp, // Store plain OTP temporarily for display
+                plainOtp: otp,
+                otpExpiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // Placeholder, will be set at login
                 otpUsed: false,
-                hasVoted: false,
                 electionId
             });
 
-            // Prepare election details for notifications
+            // Prepare election details for notification
             const electionDetails = {
                 name: election.name,
                 startTime: election.startTime,
@@ -182,27 +182,27 @@ const uploadExcel = async (req, res) => {
                 posts: election.posts
             };
 
-            // Send notifications based on method
+            // Send registration email with REFERRAL CODE (not OTP)
             if (method === 'email' || method === 'both') {
                 try {
-                    await sendOTPEmail(Email, otp, Name, electionDetails);
+                    await sendRegistrationEmail(Email, election.referralCode, Name, electionDetails);
                 } catch (emailError) {
-                    console.error("Failed to send OTP email to", Email, ":", emailError.message);
+                    console.error("Failed to send registration email to", Email, ":", emailError.message);
                     emailErrors++;
                 }
             }
 
-            // Send SMS notifications
+            // Send SMS notifications with referral code
             if (method === 'sms' || method === 'both') {
                 if (Phone) {
                     try {
-                        await sendOTPSMS(Phone, otp, Name, electionDetails);
+                        await sendOTPSMS(Phone, election.referralCode, Name, electionDetails);
                     } catch (smsError) {
-                        console.error("Failed to send OTP SMS to", Phone, ":", smsError.message);
+                        console.error("Failed to send SMS to", Phone, ":", smsError.message);
                         smsErrors++;
                     }
                 } else {
-                    smsErrors++; // Count as error if SMS requested but no phone number
+                    smsErrors++;
                 }
             }
 
@@ -226,7 +226,7 @@ const uploadExcel = async (req, res) => {
         }
 
         if (errorMessages.length > 0) {
-            response.warning = `Successfully added ${savedCount} students, but failed to send OTP notifications to ${errorMessages.join(' and ')}. Please check configuration.`;
+            response.warning = `Successfully added ${savedCount} students, but failed to send notifications to ${errorMessages.join(' and ')}. Please check configuration.`;
         }
 
         if (savedCount === 0 && studentsData.length > 0) {

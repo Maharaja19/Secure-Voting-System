@@ -15,7 +15,7 @@ const FacultyRegister = () => {
     const handleGoogleLogin = async () => {
         try {
             // Try to initiate Google OAuth
-            window.location.href = 'http://localhost:5000/api/auth/google';
+            window.location.href = `${import.meta.env.VITE_API_URL}/api/auth/google`;
         } catch (error) {
             console.error('Google OAuth error:', error);
             toast.error('Google OAuth is not configured. Please contact the administrator.');

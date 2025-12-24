@@ -25,7 +25,7 @@ const VoteSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
-// 🔐 double safety: one vote per student per election
-VoteSchema.index({ studentId: 1, electionId: 1 }, { unique: true });
+// 🔐 double safety: one vote per student per post per election
+VoteSchema.index({ studentId: 1, electionId: 1, post: 1 }, { unique: true });
 
 module.exports = mongoose.model("Vote", VoteSchema);

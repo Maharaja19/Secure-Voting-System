@@ -1,10 +1,71 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
+import PropTypes from 'prop-types';
 import api from '../services/api';
-import { Play, CheckCircle, Clock, Calendar, Globe, Hash, ArrowRight, ShieldCheck } from 'lucide-react';
+import { CheckCircle, Clock, Calendar, Globe, Hash, ArrowRight, Activity, PieChart, Layers } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, animate } from 'framer-motion';
 import styles from '../styles/Election.module.css';
+
+const CountUp = ({ to }) => {
+    const nodeRef = useRef();
+
+    useEffect(() => {
+        const node = nodeRef.current;
+        const controls = animate(0, to, {
+            duration: 1.5,
+            ease: "circOut",
+            onUpdate: (value) => {
+                if (node) node.textContent = Math.round(value);
+            }
+        });
+        return () => controls.stop();
+    }, [to]);
+
+    return <span ref={nodeRef} />;
+};
+
+CountUp.propTypes = { to: PropTypes.number.isRequired };
+
+const StatsCard = ({ title, value, icon, color }) => (
+    <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className={styles.statsCard}
+        style={{
+            background: 'var(--card-bg)',
+            padding: '1.5rem',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '1rem',
+            boxShadow: 'var(--shadow-sm)'
+        }}
+    >
+        <div style={{
+            background: `${color}20`,
+            padding: '12px',
+            borderRadius: '12px',
+            color: color
+        }}>
+            {icon}
+        </div>
+        <div>
+            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>{title}</div>
+            <div style={{ fontSize: '2rem', fontWeight: 800, lineHeight: 1 }}>
+                <CountUp to={value} />
+            </div>
+        </div>
+    </motion.div>
+);
+
+StatsCard.propTypes = {
+    title: PropTypes.string.isRequired,
+    value: PropTypes.number.isRequired,
+    icon: PropTypes.node.isRequired,
+    color: PropTypes.string.isRequired
+};
 
 const ElectionList = () => {
     const [elections, setElections] = useState([]);
@@ -23,7 +84,13 @@ const ElectionList = () => {
             setElections(data);
             setLoading(false);
         } catch (error) {
-            toast.error("Failed to load elections");
+            console.error('Failed to fetch elections:', error);
+            console.error('Error details:', {
+                message: error.message,
+                response: error.response?.data,
+                status: error.response?.status
+            });
+            toast.error(error.response?.data?.message || "Failed to load elections");
             setLoading(false);
         }
     };
@@ -42,6 +109,16 @@ const ElectionList = () => {
 
     const formatDate = (dateString) => new Date(dateString).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
+    // Calculate Stats
+    const totalElections = elections.length;
+    const activeElections = elections.filter(e => {
+        const now = new Date();
+        const start = new Date(e.startTime);
+        const end = new Date(e.endTime);
+        return now >= start && now <= end;
+    }).length;
+    const completedElections = elections.filter(e => new Date() > new Date(e.endTime)).length;
+
     if (loading) return <div className="loadingContainer"><div className="loader"></div></div>;
 
     const containerVariants = {
@@ -55,10 +132,39 @@ const ElectionList = () => {
     };
 
     return (
-        <div className={styles.sectionHeader}>
-            <div style={{ marginBottom: '2.5rem' }}>
-                <h2 className={styles.sectionTitle}>Election Library</h2>
-                <p className={styles.sectionSubtitle}>Monitor live performance and manage active ballots.</p>
+        <div>
+            <div className={styles.sectionHeader}>
+                <div style={{ marginBottom: '2.5rem' }}>
+                    <h2 className={styles.sectionTitle}>Election Library</h2>
+                    <p className={styles.sectionSubtitle}>Monitor live performance and manage active ballots.</p>
+                </div>
+            </div>
+
+            {/* Stats Overview */}
+            <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                gap: '1.5rem',
+                marginBottom: '3rem'
+            }}>
+                <StatsCard
+                    title="Total Elections"
+                    value={totalElections}
+                    icon={<Layers size={24} />}
+                    color="#6366f1"
+                />
+                <StatsCard
+                    title="Live Now"
+                    value={activeElections}
+                    icon={<Activity size={24} />}
+                    color="#ec4899"
+                />
+                <StatsCard
+                    title="Completed"
+                    value={completedElections}
+                    icon={<CheckCircle size={24} />}
+                    color="#22c55e"
+                />
             </div>
 
             {elections.length === 0 ? (

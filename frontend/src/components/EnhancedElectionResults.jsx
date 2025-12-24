@@ -2,9 +2,27 @@ import { useEffect, useState, useRef } from 'react';
 import api from '../services/api';
 import { Trophy, BarChart2, Award, Clock, Users, TrendingUp } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, animate } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import styles from '../styles/Election.module.css';
+
+const CountUp = ({ to }) => {
+    const nodeRef = useRef();
+    useEffect(() => {
+        const node = nodeRef.current;
+        const controls = animate(0, to, {
+            duration: 2,
+            ease: "circOut",
+            onUpdate: (value) => {
+                if (node) node.textContent = Math.round(value);
+            }
+        });
+        return () => controls.stop();
+    }, [to]);
+    return <span ref={nodeRef} />;
+};
+
+CountUp.propTypes = { to: PropTypes.number.isRequired };
 
 const EnhancedElectionResults = ({ electionId }) => {
     const [data, setData] = useState(null);
@@ -21,28 +39,48 @@ const EnhancedElectionResults = ({ electionId }) => {
     useEffect(() => {
         const fetchResults = async () => {
             try {
+                console.log('Fetching results for election:', electionId);
                 // First get election details to check status
                 const electionResponse = await api.get(`/election/${electionId}/status`);
+                console.log('Election status response:', electionResponse.data);
                 setElectionDetails(electionResponse.data);
 
                 const now = new Date();
                 const endTime = new Date(electionResponse.data.endTime);
                 const resultTime = new Date(electionResponse.data.resultTime);
+                
+                console.log('Time comparison:', {
+                    now: now.toISOString(),
+                    endTime: endTime.toISOString(),
+                    resultTime: resultTime.toISOString(),
+                    votingEnded: now > endTime,
+                    resultsPublished: now >= resultTime
+                });
 
                 // Determine election status
                 if (now < endTime) {
+                    console.log('Status: ONGOING');
                     setElectionStatus('ONGOING');
                 } else if (now >= endTime && now < resultTime) {
+                    console.log('Status: COUNTDOWN');
                     setElectionStatus('COUNTDOWN');
                     const diff = resultTime - now;
                     setTimeLeft(diff);
                 } else {
+                    console.log('Status: PUBLISHED - Fetching results...');
                     setElectionStatus('PUBLISHED');
                     const resultsResponse = await api.get(`/election/${electionId}/results`);
+                    console.log('Results data:', resultsResponse.data);
                     setData(resultsResponse.data);
                     triggerConfetti();
                 }
             } catch (err) {
+                console.error('Error fetching results:', err);
+                console.error('Error details:', {
+                    message: err.message,
+                    response: err.response?.data,
+                    status: err.response?.status
+                });
                 if (err.response && err.response.status === 403) {
                     setError('Results are not published yet.');
                 } else {
@@ -358,7 +396,7 @@ const EnhancedElectionResults = ({ electionId }) => {
                                                         </div>
                                                         <div className={styles.candidateVotes}>
                                                             <span className={styles.voteCount}>
-                                                                {candidate.votes}
+                                                                <CountUp to={candidate.votes} />
                                                             </span>
                                                             <span className={styles.votePercentage}>{percentage}%</span>
                                                         </div>

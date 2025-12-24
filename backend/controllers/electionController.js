@@ -274,7 +274,7 @@ const batchVote = async (req, res) => {
                     }
                 );
 
-                // Mark this post as voted for this student
+                // Mark this post as voted in the votes Map
                 student.votes.set(post, true);
                 results.push({ post, candidate, status: "success" });
                 
@@ -284,8 +284,11 @@ const batchVote = async (req, res) => {
             }
         }
 
-        // Clear OTP after successful votes (only if at least one vote succeeded)
+        // Set election-level vote status ONLY after successful votes
         if (results.length > 0) {
+            // Mark that student has voted in THIS election
+            student.votes.set(electionId.toString(), true);
+            // Clear OTP to prevent reuse
             student.otpUsed = true;
             student.plainOtp = null;
         }
@@ -377,7 +380,9 @@ const getResults = async (req, res) => {
 
         res.status(200).json({
             election: election.name,
-            posts: election.posts
+            posts: election.posts,
+            reportPath: election.reportPath,
+            reportGenerated: election.reportGenerated
         });
 
     } catch (error) {
@@ -408,7 +413,7 @@ const getVotes = async (req, res) => {
  * =========================
  * UPDATE ELECTION TIMELINE
  * =========================
- * Faculty can modify election timeline before results are published
+ * Faculty can modify election timeline before voting starts
  */
 const updateElectionTimeline = async (req, res) => {
     try {
@@ -454,10 +459,10 @@ const updateElectionTimeline = async (req, res) => {
             return res.status(404).json({ message: "Election not found or you don't have permission to modify it" });
         }
 
-        // Check if election results are already published
+        // Check if voting has already started
         const now = new Date();
-        if (now >= election.resultTime) {
-            return res.status(400).json({ message: "Cannot modify timeline after results are published" });
+        if (now >= election.startTime) {
+            return res.status(403).json({ message: "Cannot modify election after voting has started" });
         }
 
         // Update the election timeline
@@ -626,6 +631,202 @@ const generateReport = async (req, res) => {
     }
 };
 
+/**
+ * =========================
+ * UPDATE ELECTION POSTS AND CANDIDATES
+ * =========================
+ * Faculty can modify posts and candidates before voting starts
+ */
+const updateElectionPosts = async (req, res) => {
+    try {
+        const { electionId } = req.params;
+        const { posts } = req.body;
+        const facultyId = req.user.userId;
+
+        // Validate electionId
+        if (!mongoose.Types.ObjectId.isValid(electionId)) {
+            return res.status(400).json({ message: "Invalid election ID format" });
+        }
+
+        // Validate posts
+        if (!posts || !Array.isArray(posts) || posts.length === 0) {
+            return res.status(400).json({ message: "Posts array is required" });
+        }
+
+        // Find the election
+        const election = await Election.findOne({ 
+            _id: electionId, 
+            createdBy: facultyId 
+        });
+
+        if (!election) {
+            return res.status(404).json({ message: "Election not found or you don't have permission to modify it" });
+        }
+
+        // Check if voting has already started
+        const now = new Date();
+        if (now >= election.startTime) {
+            return res.status(403).json({ message: "Cannot modify posts after voting has started" });
+        }
+
+        // Update posts
+        election.posts = posts;
+        await election.save();
+
+        res.status(200).json({
+            message: "Election posts updated successfully",
+            election: {
+                _id: election._id,
+                name: election.name,
+                posts: election.posts
+            }
+        });
+
+    } catch (error) {
+        console.error("Update Election Posts Error:", error);
+        res.status(500).json({ message: "Server error while updating election posts" });
+    }
+};
+
+/**
+ * =========================
+ * UPDATE ENTIRE ELECTION
+ * =========================
+ * Faculty can modify entire election before voting starts
+ */
+const updateElection = async (req, res) => {
+    try {
+        const { electionId } = req.params;
+        const { name, posts, startTime, endTime, resultTime } = req.body;
+        const facultyId = req.user.userId;
+
+        // Validate electionId
+        if (!mongoose.Types.ObjectId.isValid(electionId)) {
+            return res.status(400).json({ message: "Invalid election ID format" });
+        }
+
+        // Find the election
+        const election = await Election.findOne({ 
+            _id: electionId, 
+            createdBy: facultyId 
+        });
+
+        if (!election) {
+            return res.status(404).json({ message: "Election not found or you don't have permission to modify it" });
+        }
+
+        // Check if voting has already started
+        const now = new Date();
+        if (now >= election.startTime) {
+            return res.status(403).json({ message: "Cannot modify election after voting has started" });
+        }
+
+        // Update fields if provided
+        if (name) election.name = name;
+        if (posts) election.posts = posts;
+        
+        if (startTime && endTime && resultTime) {
+            const startDateTime = new Date(startTime);
+            const endDateTime = new Date(endTime);
+            const resultDateTime = new Date(resultTime);
+
+            // Validate times
+            if (startDateTime >= endDateTime) {
+                return res.status(400).json({ message: "Start time must be before end time" });
+            }
+            if (endDateTime >= resultDateTime) {
+                return res.status(400).json({ message: "Result time must be after end time" });
+            }
+
+            election.startTime = startDateTime;
+            election.endTime = endDateTime;
+            election.resultTime = resultDateTime;
+        }
+
+        await election.save();
+
+        res.status(200).json({
+            message: "Election updated successfully",
+            election: {
+                _id: election._id,
+                name: election.name,
+                posts: election.posts,
+                startTime: election.startTime,
+                endTime: election.endTime,
+                resultTime: election.resultTime
+            }
+        });
+
+    } catch (error) {
+        console.error("Update Election Error:", error);
+        res.status(500).json({ message: "Server error while updating election" });
+    }
+};
+
+/**
+ * =========================
+ * GET LIVE ELECTION STATISTICS
+ * =========================
+ * Returns real-time voting statistics
+ */
+const getLiveStats = async (req, res) => {
+    try {
+        const { electionId } = req.params;
+
+        // Validate electionId
+        if (!mongoose.Types.ObjectId.isValid(electionId)) {
+            return res.status(400).json({ message: "Invalid election ID format" });
+        }
+
+        const election = await Election.findById(electionId);
+        if (!election) {
+            return res.status(404).json({ message: "Election not found" });
+        }
+
+        // Get total registered voters
+        const totalVoters = await Student.countDocuments({ electionId });
+        
+        // Get total votes cast (students who have voted in THIS election)
+        const studentsWithVotes = await Student.find({ electionId });
+        const votesCast = studentsWithVotes.filter(student => 
+            student.votes?.get(electionId.toString()) === true
+        ).length;
+        
+        // Calculate turnout percentage
+        const turnoutPercentage = totalVoters > 0 
+            ? ((votesCast / totalVoters) * 100).toFixed(2) 
+            : 0;
+
+        // Determine current election status
+        const now = new Date();
+        let status = "UPCOMING";
+        if (now >= election.startTime && now <= election.endTime) {
+            status = "ONGOING";
+        } else if (now > election.endTime && now < election.resultTime) {
+            status = "COMPLETED_WAITING_FOR_RESULTS";
+        } else if (now >= election.resultTime) {
+            status = "RESULT_PUBLISHED";
+        }
+
+        res.status(200).json({
+            electionName: election.name,
+            status,
+            totalVoters,
+            votesCast,
+            turnoutPercentage: parseFloat(turnoutPercentage),
+            remainingVoters: totalVoters - votesCast,
+            startTime: election.startTime,
+            endTime: election.endTime,
+            resultTime: election.resultTime,
+            currentTime: now
+        });
+
+    } catch (error) {
+        console.error("Get Live Stats Error:", error);
+        res.status(500).json({ message: "Server error" });
+    }
+};
+
 module.exports = {
     getElectionById,
     createElection,
@@ -635,5 +836,8 @@ module.exports = {
     getResults,
     getVotes,
     updateElectionTimeline,
-    generateReport
+    updateElectionPosts,
+    updateElection,
+    generateReport,
+    getLiveStats
 };

@@ -8,7 +8,10 @@ const {
     getResults,
     getElectionById,
     updateElectionTimeline,
-    generateReport
+    updateElectionPosts,
+    updateElection,
+    generateReport,
+    getLiveStats
 } = require("../controllers/electionController");
 
 const authMiddleware = require("../middleware/authMiddleware");
@@ -67,11 +70,11 @@ router.get(
     getElectionStatus
 );
 
-// View results (after resultTime)
+// View results (after resultTime) - accessible to both faculty and students
 router.get(
     "/:electionId/results",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["faculty", "student"]),
     getResults
 );
 
@@ -83,12 +86,35 @@ router.put(
     updateElectionTimeline
 );
 
+// Update election posts and candidates
+router.put(
+    "/:electionId/posts",
+    authMiddleware,
+    roleCheck(["faculty"]),
+    updateElectionPosts
+);
+
+// Update entire election
+router.put(
+    "/:electionId",
+    authMiddleware,
+    roleCheck(["faculty"]),
+    updateElection
+);
+
 // Generate election report (PDF)
 router.get(
     "/:electionId/report",
     authMiddleware,
     roleCheck(["faculty"]),
     generateReport
+);
+
+// Get live statistics
+router.get(
+    "/:electionId/live-stats",
+    authMiddleware,
+    getLiveStats
 );
 
 // Get election by ID (public route for election details page - MUST be last)

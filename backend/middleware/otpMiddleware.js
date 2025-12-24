@@ -40,7 +40,7 @@ const otpMiddleware = async (req, res, next) => {
             student = await Student.findOne({
                 _id: new mongoose.Types.ObjectId(studentId),
                 electionId: new mongoose.Types.ObjectId(electionId)
-            }).select('+otp');
+            }).select('+otp +otpExpiry');
 
             // If not found, try just by _id (debugging purposes)
             if (!student) {
@@ -76,6 +76,11 @@ const otpMiddleware = async (req, res, next) => {
         // 3️⃣ Check OTP already used
         if (student.otpUsed) {
             return res.status(403).json({ message: "OTP already used" });
+        }
+
+        // 3.5️⃣ Check OTP expiry
+        if (student.otpExpiry && new Date() > student.otpExpiry) {
+            return res.status(403).json({ message: "OTP has expired. Please request a new one by logging in again." });
         }
 
         // 4️⃣ Compare OTP - ensure student.otp exists

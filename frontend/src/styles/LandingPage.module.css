@@ -2,7 +2,7 @@
     min-height: 100vh;
     display: flex;
     flex-direction: column;
-    background: var(--background);
+    background: #0f172a;
 }
 
 .heroSection {
@@ -25,7 +25,7 @@
     margin-bottom: var(--spacing-md);
     line-height: 1;
     letter-spacing: -0.04em;
-    color: var(--text-main);
+    color: #ffffff;
 }
 
 .highlight {
@@ -37,7 +37,7 @@
 
 .heroSubtitle {
     font-size: 1.25rem;
-    color: var(--text-secondary);
+    color: #cbd5e1;
     margin-bottom: var(--spacing-2xl);
     max-width: 650px;
     margin-left: auto;
@@ -63,6 +63,7 @@
     font-weight: 800;
     margin-bottom: 80px;
     letter-spacing: -0.02em;
+    color: var(--text-main);
 }
 
 .featuresGrid {

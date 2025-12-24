@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import Navbar from '../components/Navbar';
 import CreateElectionForm from '../components/CreateElectionForm';
@@ -8,9 +8,16 @@ import VoterManagement from '../components/VoterManagement';
 import { LayoutDashboard, PlusCircle, Upload, BarChart2, Users } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import styles from '../styles/Dashboard.module.css';
+import debugAuth from '../utils/debugAuth';
 
 const FacultyDashboard = () => {
     const [activeTab, setActiveTab] = useState('overview');
+    
+    useEffect(() => {
+        // Debug authentication state on mount
+        console.log('Faculty Dashboard mounted');
+        debugAuth();
+    }, []);
 
     const tabVariants = {
         hidden: { opacity: 0, x: 10 },

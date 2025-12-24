@@ -29,6 +29,10 @@ const StudentSchema = new mongoose.Schema({
         type: String,      // Plain OTP for display (temporary, cleared after voting)
         select: false
     },
+    otpExpiry: {
+        type: Date,        // OTP expiration timestamp (10 minutes from generation)
+        select: false
+    },
     otpUsed: {
         type: Boolean,
         default: false

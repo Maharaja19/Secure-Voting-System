@@ -45,10 +45,10 @@ const getVoters = async (req, res) => {
             .select('-otp -plainOtp')
             .sort({ createdAt: -1 });
 
-        // Transform voters to include hasVoted field for backward compatibility
+        // Transform voters to include hasVoted field for this specific election
         const transformedVoters = voters.map(voter => {
-            // Check if votes map has any entries to determine if voter has voted
-            const hasVoted = voter.votes && Object.keys(voter.votes).length > 0;
+            // CRITICAL: Check if voter has voted in THIS election using votes Map
+            const hasVoted = voter.votes?.get(electionId.toString()) === true;
             
             return {
                 _id: voter._id,
@@ -129,7 +129,7 @@ const addVoter = async (req, res) => {
                 name: voter.name,
                 email: voter.email,
                 rollNumber: voter.rollNumber,
-                hasVoted: voter.hasVoted,
+                hasVoted: false, // New voter hasn't voted yet
                 otpUsed: voter.otpUsed
             }
         });
@@ -204,7 +204,7 @@ const updateVoter = async (req, res) => {
                 name: voter.name,
                 email: voter.email,
                 rollNumber: voter.rollNumber,
-                hasVoted: voter.hasVoted,
+                hasVoted: voter.votes?.get(voter.electionId.toString()) === true,
                 otpUsed: voter.otpUsed
             }
         });
