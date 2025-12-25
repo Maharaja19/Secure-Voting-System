@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import styles from '../styles/StudentDashboard.module.css';
+import CountdownTimer from '../components/CountdownTimer';
 
 const StudentDashboard = () => {
     const { user, logout } = useAuth();
@@ -19,6 +20,19 @@ const StudentDashboard = () => {
     const [showOtpDisplay, setShowOtpDisplay] = useState(true);
     const [voteSuccess, setVoteSuccess] = useState(false);
     const navigate = useNavigate();
+
+    const getElectionStatus = (electionData) => {
+        if (!electionData) return 'UNKNOWN';
+        const now = new Date();
+        const start = new Date(electionData.startTime);
+        const end = new Date(electionData.endTime);
+        const result = new Date(electionData.resultTime);
+
+        if (now < start) return 'UPCOMING';
+        if (now >= start && now <= end) return 'LIVE';
+        if (now > end && now < result) return 'ENDED';
+        return 'RESULT_PUBLISHED';
+    };
 
     useEffect(() => {
         if (user?.electionId) {
@@ -52,7 +66,7 @@ const StudentDashboard = () => {
                 post: postName,
                 candidate: selectedVotes[postName]
             }));
-            const response = await api.post('/election/batch-vote', {
+            await api.post('/election/batch-vote', {
                 electionId: user.electionId,
                 votes,
                 otp
@@ -136,13 +150,13 @@ const StudentDashboard = () => {
             >
                 <motion.div variants={itemVariants} className={styles.titleSection}>
                     <h1 className={styles.pageTitle}>{election.electionName}</h1>
-                    <div className={`${styles.statusBadge} ${election.status === 'ONGOING' ? styles.statusOngoing : styles.statusOther}`}>
-                        {election.status === 'ONGOING' ? <CheckCircle size={18} /> : <Clock size={18} />}
-                        {election.status}
+                    <div className={`${styles.statusBadge} ${getElectionStatus(election) === 'LIVE' ? styles.statusOngoing : styles.statusOther}`}>
+                        {getElectionStatus(election) === 'LIVE' ? <CheckCircle size={18} /> : <Clock size={18} />}
+                        {getElectionStatus(election)}
                     </div>
                 </motion.div>
 
-                {election.status === 'ONGOING' ? (
+                {getElectionStatus(election) === 'LIVE' ? (
                     <div>
                         <AnimatePresence>
                             {showOtpDisplay && user.message && (
@@ -289,15 +303,44 @@ const StudentDashboard = () => {
                     </div>
                 ) : (
                     <motion.div variants={itemVariants} className={styles.inactiveCard}>
-                        <Clock size={48} color="var(--primary)" style={{ marginBottom: '1.5rem' }} />
-                        <h2 style={{ fontWeight: 800 }}>Election Status: {election.status}</h2>
-                        <p style={{ color: 'var(--text-secondary)', margin: '1rem 0 2rem 0' }}>
-                            Begins: {new Date(election.startTime).toLocaleString()} <br />
-                            Deadline: {new Date(election.endTime).toLocaleString()}
-                        </p>
-                        <button className="btn btn-primary btn-large" onClick={handleViewResults}>
-                            <BarChart2 size={18} style={{ marginRight: '8px' }} /> Analyze Results
-                        </button>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem' }}>
+                            <Clock size={48} color="var(--primary)" />
+                            <div>
+                                <h2 style={{ fontWeight: 800, textAlign: 'center' }}>Election Status: {getElectionStatus(election)}</h2>
+                                <div style={{ textAlign: 'center', marginTop: '1rem' }}>
+                                    {getElectionStatus(election) === 'UPCOMING' && (
+                                        <CountdownTimer
+                                            targetDate={election.startTime}
+                                            label="Until Start"
+                                        />
+                                    )}
+                                    {getElectionStatus(election) === 'ENDED' && (
+                                        <CountdownTimer
+                                            targetDate={election.resultTime}
+                                            label="Until Results"
+                                        />
+                                    )}
+                                </div>
+                            </div>
+                            <div style={{ textAlign: 'center' }}>
+                                <p style={{ color: 'var(--text-secondary)', margin: '1rem 0' }}>
+                                    {getElectionStatus(election) === 'UPCOMING' && 'Election has not started yet. Voting will open at the scheduled time.'}
+                                    {getElectionStatus(election) === 'ENDED' && 'Election has ended. Results will be published at the scheduled time.'}
+                                    {getElectionStatus(election) === 'RESULT_PUBLISHED' && 'Results are now available.'}
+                                </p>
+                                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                                    Start: {new Date(election.startTime).toLocaleString()} <br />
+                                    End: {new Date(election.endTime).toLocaleString()}
+                                </p>
+                            </div>
+                            <button 
+                                className="btn btn-primary btn-large" 
+                                onClick={handleViewResults}
+                                disabled={getElectionStatus(election) !== 'RESULT_PUBLISHED'}
+                            >
+                                <BarChart2 size={18} style={{ marginRight: '8px' }} /> View Results
+                            </button>
+                        </div>
                     </motion.div>
                 )}
             </motion.div>

@@ -1,11 +1,12 @@
 import { useEffect, useState, useRef } from 'react';
 import PropTypes from 'prop-types';
 import api from '../services/api';
-import { CheckCircle, Clock, Calendar, Globe, Hash, ArrowRight, Activity, PieChart, Layers } from 'lucide-react';
+import { CheckCircle, Clock, Calendar, Globe, Hash, ArrowRight, Activity, Layers, Edit3 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, animate } from 'framer-motion';
 import styles from '../styles/Election.module.css';
+import EditElectionForm from './EditElectionForm';
 
 const CountUp = ({ to }) => {
     const nodeRef = useRef();
@@ -68,6 +69,7 @@ StatsCard.propTypes = {
 };
 
 const ElectionList = () => {
+    const [editingElection, setEditingElection] = useState(null);
     const [elections, setElections] = useState([]);
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
@@ -107,6 +109,29 @@ const ElectionList = () => {
         return <span style={{ background: 'rgba(34, 197, 94, 0.1)', color: '#16a34a', border: '1px solid #16a34a', padding: '4px 12px', borderRadius: '100px', fontSize: '0.7rem', fontWeight: 800 }}>COMPLETED</span>;
     };
 
+    const canEditElection = (election) => {
+        const now = new Date();
+        const start = new Date(election.startTime);
+        return now < start;
+    };
+
+    const handleEditElection = (election) => {
+        setEditingElection(election);
+    };
+
+    const handleCloseEdit = () => {
+        setEditingElection(null);
+    };
+
+    const handleSaveElection = (updatedElection) => {
+        setElections(prevElections => 
+            prevElections.map(election => 
+                election._id === updatedElection._id ? updatedElection : election
+            )
+        );
+        setEditingElection(null);
+    };
+
     const formatDate = (dateString) => new Date(dateString).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
     // Calculate Stats
@@ -133,6 +158,14 @@ const ElectionList = () => {
 
     return (
         <div>
+            {editingElection && (
+                <EditElectionForm
+                    electionId={editingElection._id}
+                    initialData={editingElection}
+                    onClose={handleCloseEdit}
+                    onSave={handleSaveElection}
+                />
+            )}
             <div className={styles.sectionHeader}>
                 <div style={{ marginBottom: '2.5rem' }}>
                     <h2 className={styles.sectionTitle}>Election Library</h2>
@@ -207,6 +240,16 @@ const ElectionList = () => {
                                 </div>
 
                                 <div className={styles.actions}>
+                                    {canEditElection(election) && (
+                                        <button
+                                            className="btn btn-secondary"
+                                            onClick={() => handleEditElection(election)}
+                                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontWeight: 700, marginRight: '0.5rem' }}
+                                        >
+                                            <Edit3 size={16} />
+                                            Edit
+                                        </button>
+                                    )}
                                     <button
                                         className="btn btn-primary"
                                         onClick={() => navigate(`/election/${election._id}`)}

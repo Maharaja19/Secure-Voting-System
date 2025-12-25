@@ -3,9 +3,11 @@ import { useParams, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
-import { Calendar, Clock, Globe, Eye, BarChart2 } from 'lucide-react';
+import { Calendar, Clock, Globe, Eye, BarChart2, Edit3 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import styles from '../styles/Election.module.css';
+import CountdownTimer from '../components/CountdownTimer';
+import EditElectionForm from '../components/EditElectionForm';
 
 const ElectionDetailsPage = () => {
     const { electionId } = useParams();
@@ -14,6 +16,7 @@ const ElectionDetailsPage = () => {
     const [election, setElection] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [editingElection, setEditingElection] = useState(null);
 
     useEffect(() => {
         const fetchElection = async () => {
@@ -31,12 +34,45 @@ const ElectionDetailsPage = () => {
         fetchElection();
     }, [electionId]);
 
+    const canEditElection = (electionData) => {
+        if (!electionData) return false;
+        const now = new Date();
+        const start = new Date(electionData.startTime);
+        return now < start;
+    };
+
+    const handleEditElection = () => {
+        setEditingElection(election);
+    };
+
+    const handleCloseEdit = () => {
+        setEditingElection(null);
+    };
+
+    const handleSaveElection = (updatedElection) => {
+        setElection(updatedElection);
+        setEditingElection(null);
+    };
+
     const handleViewResults = () => {
         navigate(`/election/${electionId}/results`);
     };
 
     const formatDate = (dateString) => {
         return new Date(dateString).toLocaleString();
+    };
+
+    const getElectionStatus = (electionData) => {
+        if (!electionData) return 'UNKNOWN';
+        const now = new Date();
+        const start = new Date(electionData.startTime);
+        const end = new Date(electionData.endTime);
+        const result = new Date(electionData.resultTime);
+
+        if (now < start) return 'UPCOMING';
+        if (now >= start && now <= end) return 'LIVE';
+        if (now > end && now < result) return 'ENDED';
+        return 'RESULT_PUBLISHED';
     };
 
     if (loading) {
@@ -98,6 +134,14 @@ const ElectionDetailsPage = () => {
 
     return (
         <div>
+            {editingElection && (
+                <EditElectionForm
+                    electionId={electionId}
+                    initialData={election}
+                    onClose={handleCloseEdit}
+                    onSave={handleSaveElection}
+                />
+            )}
             <Navbar role={role} />
             <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '2rem 1rem 4rem' }}>
                 <div style={{ marginBottom: '2rem' }}>
@@ -113,8 +157,19 @@ const ElectionDetailsPage = () => {
                 </div>
 
                 <div className="card">
-                    <div style={{ marginBottom: '2rem' }}>
+                    <div style={{ marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <h2 style={{ marginBottom: '1.5rem', fontSize: '1.5rem' }}>Election Details</h2>
+                        {role === 'faculty' && canEditElection(election) && (
+                            <button
+                                className="btn btn-secondary"
+                                onClick={handleEditElection}
+                                style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}
+                            >
+                                <Edit3 size={16} />
+                                Edit Election
+                            </button>
+                        )}
+                    </div>
 
                         <div className={styles.details} style={{ background: 'transparent', padding: 0 }}>
                             <div className={styles.detailItem}>
@@ -149,6 +204,34 @@ const ElectionDetailsPage = () => {
                                 </div>
                             </div>
                         </div>
+
+                        {/* Status and Countdown Timers */}
+                        <div style={{ marginBottom: '2rem', padding: '1.5rem', background: 'var(--background)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)' }}>
+                            <h3 style={{ marginBottom: '1rem', fontSize: '1.25rem' }}>Election Status</h3>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                                <div style={{ padding: '0.5rem 1rem', borderRadius: 'var(--radius-full)', background: getElectionStatus(election) === 'UPCOMING' ? 'var(--primary-light)' : getElectionStatus(election) === 'LIVE' ? 'var(--success-bg)' : getElectionStatus(election) === 'ENDED' ? 'var(--warning-light)' : 'var(--success-bg)', color: getElectionStatus(election) === 'UPCOMING' ? 'var(--primary)' : getElectionStatus(election) === 'LIVE' ? 'var(--success)' : getElectionStatus(election) === 'ENDED' ? 'var(--warning)' : 'var(--success)', fontWeight: '600' }}>
+                                    {getElectionStatus(election)}
+                                </div>
+                                {getElectionStatus(election) === 'UPCOMING' && (
+                                    <CountdownTimer
+                                        targetDate={election.startTime}
+                                        label="Until Start"
+                                    />
+                                )}
+                                {getElectionStatus(election) === 'LIVE' && (
+                                    <CountdownTimer
+                                        targetDate={election.endTime}
+                                        label="Time Remaining"
+                                    />
+                                )}
+                                {getElectionStatus(election) === 'ENDED' && (
+                                    <CountdownTimer
+                                        targetDate={election.resultTime}
+                                        label="Until Results"
+                                    />
+                                )}
+                            </div>
+                        </div>
                     </div>
 
                     <div style={{ marginBottom: '2rem' }}>
@@ -180,12 +263,12 @@ const ElectionDetailsPage = () => {
                         <button
                             className="btn btn-primary"
                             onClick={handleViewResults}
+                            disabled={getElectionStatus(election) !== 'RESULT_PUBLISHED'}
                         >
                             View Results
                         </button>
                     </div>
                 </div>
-            </div>
         </div>
     );
 };

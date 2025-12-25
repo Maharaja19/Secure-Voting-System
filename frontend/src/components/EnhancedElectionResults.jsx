@@ -5,6 +5,7 @@ import PropTypes from 'prop-types';
 import { motion, AnimatePresence, animate } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import styles from '../styles/Election.module.css';
+import CountdownTimer from './CountdownTimer';
 
 const CountUp = ({ to }) => {
     const nodeRef = useRef();
@@ -29,8 +30,7 @@ const EnhancedElectionResults = ({ electionId }) => {
     const [electionDetails, setElectionDetails] = useState(null);
     const [error, setError] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [timeLeft, setTimeLeft] = useState(null);
-    const [electionStatus, setElectionStatus] = useState('ONGOING'); // ONGOING, COUNTDOWN, PUBLISHED
+    const [electionStatus, setElectionStatus] = useState('LOADING'); // LOADING, UPCOMING, COUNTDOWN, PUBLISHED
     const [showConfetti, setShowConfetti] = useState(false);
 
     // Ref for the confetti container or trigger
@@ -46,11 +46,13 @@ const EnhancedElectionResults = ({ electionId }) => {
                 setElectionDetails(electionResponse.data);
 
                 const now = new Date();
+                const startTime = new Date(electionResponse.data.startTime);
                 const endTime = new Date(electionResponse.data.endTime);
                 const resultTime = new Date(electionResponse.data.resultTime);
                 
                 console.log('Time comparison:', {
                     now: now.toISOString(),
+                    startTime: startTime.toISOString(),
                     endTime: endTime.toISOString(),
                     resultTime: resultTime.toISOString(),
                     votingEnded: now > endTime,
@@ -58,14 +60,15 @@ const EnhancedElectionResults = ({ electionId }) => {
                 });
 
                 // Determine election status
-                if (now < endTime) {
-                    console.log('Status: ONGOING');
-                    setElectionStatus('ONGOING');
-                } else if (now >= endTime && now < resultTime) {
+                if (now < startTime) {
+                    console.log('Status: UPCOMING');
+                    setElectionStatus('UPCOMING');
+                } else if (now >= startTime && now <= endTime) {
+                    console.log('Status: LIVE');
+                    setElectionStatus('LIVE');
+                } else if (now > endTime && now < resultTime) {
                     console.log('Status: COUNTDOWN');
                     setElectionStatus('COUNTDOWN');
-                    const diff = resultTime - now;
-                    setTimeLeft(diff);
                 } else {
                     console.log('Status: PUBLISHED - Fetching results...');
                     setElectionStatus('PUBLISHED');
@@ -88,35 +91,35 @@ const EnhancedElectionResults = ({ electionId }) => {
                 }
             } finally {
                 setLoading(false);
+                setElectionStatus(prevStatus => prevStatus === 'LOADING' ? 'UPCOMING' : prevStatus);
             }
         };
 
         fetchResults();
 
-        const timer = setInterval(() => {
+        // Set up timer to update status periodically
+        const timer = setInterval(async () => {
             if (electionDetails) {
                 const now = new Date();
                 const resultTime = new Date(electionDetails.resultTime);
 
-                if (electionStatus === 'COUNTDOWN') {
-                    const diff = resultTime - now;
-                    if (diff <= 0) {
+                // Check if it's time to publish results
+                if (now >= resultTime && electionStatus === 'COUNTDOWN') {
+                    try {
                         setElectionStatus('PUBLISHED');
-                        api.get(`/election/${electionId}/results`)
-                            .then(response => {
-                                setData(response.data);
-                                triggerConfetti();
-                            })
-                            .catch(err => setError('Failed to load results.'));
-                    } else {
-                        setTimeLeft(diff);
+                        const resultsResponse = await api.get(`/election/${electionId}/results`);
+                        setData(resultsResponse.data);
+                        triggerConfetti();
+                    } catch (err) {
+                        setError('Failed to load results.');
+                        console.error('Error fetching results after timer:', err);
                     }
                 }
             }
         }, 1000);
 
         return () => clearInterval(timer);
-    }, [electionId, electionStatus, electionDetails]);
+    }, [electionId, electionDetails]);
 
     const triggerConfetti = () => {
         if (!showConfetti) {
@@ -142,20 +145,9 @@ const EnhancedElectionResults = ({ electionId }) => {
         }
     };
 
-    const formatTimeLeft = (milliseconds) => {
-        const totalSeconds = Math.floor(milliseconds / 1000);
-        const hours = Math.floor(totalSeconds / 3600);
-        const minutes = Math.floor((totalSeconds % 3600) / 60);
-        const seconds = totalSeconds % 60;
 
-        return {
-            h: hours.toString().padStart(2, '0'),
-            m: minutes.toString().padStart(2, '0'),
-            s: seconds.toString().padStart(2, '0')
-        };
-    };
 
-    if (loading) return (
+    if (loading || electionStatus === 'LOADING') return (
         <div className={styles.loadingContainer}>
             <div className="loader"></div>
             <motion.p
@@ -163,7 +155,7 @@ const EnhancedElectionResults = ({ electionId }) => {
                 animate={{ opacity: 1 }}
                 transition={{ duration: 0.5, repeat: Infinity, repeatType: "reverse" }}
             >
-                Calculating results...
+                Loading election details...
             </motion.p>
         </div>
     );
@@ -186,8 +178,7 @@ const EnhancedElectionResults = ({ electionId }) => {
     }
 
     // Show countdown timer
-    if (electionStatus === 'COUNTDOWN' && timeLeft !== null) {
-        const time = formatTimeLeft(timeLeft);
+    if (electionStatus === 'COUNTDOWN' && electionDetails) {
         return (
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
@@ -200,26 +191,14 @@ const EnhancedElectionResults = ({ electionId }) => {
                 <p style={{ marginBottom: '2.5rem', color: 'var(--text-secondary)' }}>
                     Tallying the votes. Results will be revealed in:
                 </p>
-
-                <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', marginBottom: '3rem' }}>
-                    {[
-                        { label: 'Hours', value: time.h },
-                        { label: 'Minutes', value: time.m },
-                        { label: 'Seconds', value: time.s }
-                    ].map((item, i) => (
-                        <div key={i} style={{
-                            background: 'var(--background)',
-                            padding: '1.5rem',
-                            borderRadius: 'var(--radius-lg)',
-                            minWidth: '100px',
-                            border: '1px solid var(--border)'
-                        }}>
-                            <div style={{ fontSize: '2.5rem', fontWeight: '800', color: 'var(--primary)' }}>{item.value}</div>
-                            <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)' }}>{item.label}</div>
-                        </div>
-                    ))}
+    
+                <div style={{ marginBottom: '3rem' }}>
+                    <CountdownTimer
+                        targetDate={electionDetails.resultTime}
+                        label="Until Results"
+                    />
                 </div>
-
+    
                 <div className={styles.statsGrid}>
                     <div className={styles.statCard}>
                         <Users size={32} className={styles.statIcon} />
@@ -236,8 +215,8 @@ const EnhancedElectionResults = ({ electionId }) => {
         );
     }
 
-    // Show ongoing election details
-    if (electionStatus === 'ONGOING' && electionDetails) {
+    // Show upcoming election details
+    if (electionStatus === 'UPCOMING' && electionDetails) {
         return (
             <motion.div
                 initial={{ opacity: 0 }}
@@ -252,9 +231,9 @@ const EnhancedElectionResults = ({ electionId }) => {
                     >
                         <BarChart2 size={64} />
                     </motion.div>
-                    <h2 style={{ fontSize: '2rem' }}>Election In Progress</h2>
+                    <h2 style={{ fontSize: '2rem' }}>Election Coming Soon</h2>
                     <p style={{ color: 'var(--text-secondary)' }}>
-                        Voting is live. Results will be available immediately after the deadline.
+                        The election has not started yet. Please check back at the scheduled time.
                     </p>
                 </div>
 
@@ -292,13 +271,82 @@ const EnhancedElectionResults = ({ electionId }) => {
                 <div className={styles.statsGrid}>
                     <div className={styles.statCard}>
                         <Clock size={32} className={styles.statIcon} />
-                        <h3>Closing Soon</h3>
-                        <p style={{ fontSize: '0.9rem' }}>Ends: {new Date(electionDetails.endTime).toLocaleString()}</p>
+                        <h3>Starts At</h3>
+                        <p style={{ fontSize: '0.9rem' }}>{new Date(electionDetails.startTime).toLocaleString()}</p>
                     </div>
                     <div className={styles.statCard}>
-                        <ShieldAlert size={32} className={styles.statIcon} />
-                        <h3>Vote Intelligently</h3>
-                        <p style={{ fontSize: '0.9rem' }}>Read candidate manifestos before casting your vote.</p>
+                        <Users size={32} className={styles.statIcon} />
+                        <h3>Prepare Your Choice</h3>
+                        <p style={{ fontSize: '0.9rem' }}>Review all candidates before the election starts.</p>
+                    </div>
+                </div>
+            </motion.div>
+        );
+    }
+
+    // Show live election details
+    if (electionStatus === 'LIVE' && electionDetails) {
+        return (
+            <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className={styles.resultsCard}
+            >
+                <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
+                    <motion.div
+                        animate={{ scale: [1, 1.1, 1] }}
+                        transition={{ duration: 2, repeat: Infinity }}
+                        style={{ margin: '0 auto 1.5rem', color: 'var(--primary)' }}
+                    >
+                        <BarChart2 size={64} />
+                    </motion.div>
+                    <h2 style={{ fontSize: '2rem' }}>Election In Progress</h2>
+                    <p style={{ color: 'var(--text-secondary)' }}>
+                        Voting is live. Results will be available after the deadline.
+                    </p>
+                </div>
+
+                <div className={styles.postsResults}>
+                    {electionDetails.posts?.map((post, index) => (
+                        <motion.div
+                            key={index}
+                            initial={{ opacity: 0, x: -20 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: index * 0.1 }}
+                            className={styles.postResults}
+                        >
+                            <h3 className={styles.postTitle}>{post.postName}</h3>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginTop: '1rem' }}>
+                                {post.candidates?.map((candidate, cIndex) => (
+                                    <span
+                                        key={cIndex}
+                                        style={{
+                                            padding: '0.6rem 1.2rem',
+                                            background: 'var(--background)',
+                                            borderRadius: 'var(--radius-full)',
+                                            border: '1px solid var(--border)',
+                                            fontSize: '0.9rem',
+                                            fontWeight: '600'
+                                        }}
+                                    >
+                                        {candidate.name}
+                                    </span>
+                                ))}
+                            </div>
+                        </motion.div>
+                    ))}
+                </div>
+
+                <div className={styles.statsGrid}>
+                    <div className={styles.statCard}>
+                        <Clock size={32} className={styles.statIcon} />
+                        <h3>Ends At</h3>
+                        <p style={{ fontSize: '0.9rem' }}>{new Date(electionDetails.endTime).toLocaleString()}</p>
+                    </div>
+                    <div className={styles.statCard}>
+                        <Users size={32} className={styles.statIcon} />
+                        <h3>Cast Your Vote</h3>
+                        <p style={{ fontSize: '0.9rem' }}>Participate in the democratic process.</p>
                     </div>
                 </div>
             </motion.div>
@@ -425,12 +473,7 @@ const EnhancedElectionResults = ({ electionId }) => {
     return null;
 };
 
-// Simple Shield icon since lucide-react might not have ShieldAlert as named here or for simplicity
-const ShieldAlert = ({ size, className }) => (
-    <div className={className}>
-        <TrendingUp size={size} />
-    </div>
-);
+
 
 EnhancedElectionResults.propTypes = {
     electionId: PropTypes.string.isRequired

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import PropTypes from 'prop-types';
 import api from '../services/api';
 import { toast } from 'react-toastify';
-import { Plus, Trash2, Save, AlertCircle, FileText, Users, Calendar, CheckCircle } from 'lucide-react';
+import { Plus, Trash2, Save, FileText, Users, Calendar, CheckCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import styles from '../styles/CreateElectionForm.module.css';
@@ -15,6 +15,10 @@ const CreateElectionForm = ({ onSuccess }) => {
         endTime: '',
         resultTime: '',
     });
+
+    const toUTCISOString = (localDateTime) => {
+        return new Date(localDateTime).toISOString();
+    };
 
     const [posts, setPosts] = useState([{ postName: '', candidates: [''] }]);
     const [loading, setLoading] = useState(false);
@@ -69,10 +73,28 @@ const CreateElectionForm = ({ onSuccess }) => {
     const validateForm = () => {
         const newErrors = {};
         let isValid = true;
+
         if (!formData.name.trim()) { newErrors.name = 'Election name is required'; isValid = false; }
         if (!formData.startTime) { newErrors.startTime = 'Start time is required'; isValid = false; }
         if (!formData.endTime) { newErrors.endTime = 'End time is required'; isValid = false; }
         if (!formData.resultTime) { newErrors.resultTime = 'Result time is required'; isValid = false; }
+        if (
+            formData.startTime &&
+            formData.endTime &&
+            new Date(formData.startTime) >= new Date(formData.endTime)
+        ) {
+            newErrors.endTime = 'End time must be after start time';
+            isValid = false;
+        }
+
+        if (
+            formData.endTime &&
+            formData.resultTime &&
+            new Date(formData.endTime) >= new Date(formData.resultTime)
+        ) {
+            newErrors.resultTime = 'Result time must be after end time';
+            isValid = false;
+        }
 
         posts.forEach((post, pIdx) => {
             if (!post.postName.trim()) { newErrors[`post-${pIdx}`] = 'Post name required'; isValid = false; }
@@ -90,14 +112,19 @@ const CreateElectionForm = ({ onSuccess }) => {
         setLoading(true);
         try {
             await api.post('/election/create', {
-                ...formData,
-                posts: posts.map(p => ({
-                    postName: p.postName,
-                    candidates: p.candidates.map(c => ({ name: c.trim() }))
-                }))
+            ...formData,
+            startTime: toUTCISOString(formData.startTime),
+            endTime: toUTCISOString(formData.endTime),
+            resultTime: toUTCISOString(formData.resultTime),
+            posts: posts.map(p => ({
+                postName: p.postName,
+                candidates: p.candidates.map(c => ({ name: c.trim() }))
+            }))
             });
 
+            setLoading(false);
             setIsSuccess(true);
+
             confetti({
                 particleCount: 150,
                 spread: 70,
