@@ -193,4 +193,200 @@ const sendOTPEmail = async (to, otp, studentName, electionName) => {
     }
 };
 
-module.exports = { sendOTPEmail, sendRegistrationEmail };
+/**
+ * Send professional election results email to a voter
+ * @param {string} to - Recipient email address
+ * @param {string} voterName - Name of the voter
+ * @param {object} election - Election object with results
+ * @param {object} electionStats - Election statistics (totalVoters, totalVotes, turnoutPercentage)
+ */
+const sendElectionResultsEmail = async (to, voterName, election, electionStats) => {
+    try {
+        // Format results for each post
+        let resultsHtml = '';
+        
+        election.posts.forEach((post) => {
+            // Sort candidates by votes (descending)
+            const sortedCandidates = [...post.candidates].sort((a, b) => b.votes - a.votes);
+            const winner = sortedCandidates.length > 0 && sortedCandidates[0].votes > 0 ? sortedCandidates[0] : null;
+            const totalPostVotes = sortedCandidates.reduce((sum, candidate) => sum + candidate.votes, 0);
+            
+            resultsHtml += `
+                <div style="background-color: #ffffff; border: 2px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
+                    <h3 style="color: #1e3a8a; margin-top: 0; font-size: 18px; border-bottom: 2px solid #3b82f6; padding-bottom: 10px;">
+                        ${post.postName}
+                    </h3>
+            `;
+            
+            if (winner) {
+                resultsHtml += `
+                    <div style="background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%); padding: 15px; border-radius: 6px; margin: 15px 0; border-left: 4px solid #16a34a;">
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <span style="font-size: 24px;">🏆</span>
+                            <div>
+                                <p style="margin: 0; color: #166534; font-weight: bold; font-size: 16px;">Winner</p>
+                                <p style="margin: 5px 0 0 0; color: #15803d; font-size: 20px; font-weight: bold;">${winner.name}</p>
+                                <p style="margin: 5px 0 0 0; color: #166534; font-size: 14px;">${winner.votes} ${winner.votes === 1 ? 'vote' : 'votes'}</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                resultsHtml += `
+                    <div style="background-color: #fef3c7; padding: 15px; border-radius: 6px; margin: 15px 0;">
+                        <p style="margin: 0; color: #92400e;">No votes cast for this position.</p>
+                    </div>
+                `;
+            }
+            
+            resultsHtml += `
+                    <div style="margin-top: 15px;">
+                        <h4 style="color: #475569; font-size: 14px; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px;">Vote Breakdown</h4>
+                        <table style="width: 100%; border-collapse: collapse;">
+                            <thead>
+                                <tr style="background-color: #f1f5f9;">
+                                    <th style="padding: 10px; text-align: left; border-bottom: 2px solid #cbd5e1; color: #334155; font-size: 13px;">Candidate</th>
+                                    <th style="padding: 10px; text-align: right; border-bottom: 2px solid #cbd5e1; color: #334155; font-size: 13px;">Votes</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+            `;
+            
+            sortedCandidates.forEach((candidate, index) => {
+                const isWinner = winner && candidate.name === winner.name;
+                resultsHtml += `
+                    <tr style="${isWinner ? 'background-color: #f0fdf4;' : ''}">
+                        <td style="padding: 12px; border-bottom: 1px solid #e2e8f0; color: ${isWinner ? '#15803d' : '#475569'}; font-weight: ${isWinner ? 'bold' : 'normal'};">
+                            ${candidate.name} ${isWinner ? '🏆' : ''}
+                        </td>
+                        <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0; color: ${isWinner ? '#15803d' : '#475569'}; font-weight: ${isWinner ? 'bold' : 'normal'};">
+                            ${candidate.votes}
+                        </td>
+                    </tr>
+                `;
+            });
+            
+            resultsHtml += `
+                            </tbody>
+                        </table>
+                        ${totalPostVotes > 0 ? `<p style="margin: 10px 0 0 0; color: #64748b; font-size: 12px; text-align: right;">Total votes: ${totalPostVotes}</p>` : ''}
+                    </div>
+                </div>
+            `;
+        });
+
+        // Format dates for display
+        const formatDate = (date) => {
+            return new Date(date).toLocaleString('en-US', {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                timeZoneName: 'short'
+            });
+        };
+
+        const mailOptions = {
+            from: process.env.EMAIL_USER,
+            to: to,
+            subject: `Official Election Results: ${election.name}`,
+            html: `
+                <div style="font-family: Arial, sans-serif; max-width: 700px; margin: 0 auto; padding: 20px; background-color: #f8fafc;">
+                    <!-- Header -->
+                    <div style="text-align: center; padding: 30px 20px; background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); border-radius: 10px 10px 0 0;">
+                        <h1 style="color: #ffffff; margin: 0; font-size: 28px; font-weight: bold;">Official Election Results</h1>
+                        <p style="color: #e0e7ff; margin: 10px 0 0 0; font-size: 16px;">Secure Campus Voting System</p>
+                    </div>
+                    
+                    <!-- Main Content -->
+                    <div style="background-color: #ffffff; padding: 30px 20px; border-radius: 0 0 10px 10px;">
+                        <!-- Election Title -->
+                        <div style="text-align: center; margin-bottom: 30px;">
+                            <h2 style="color: #1e3a8a; margin: 0; font-size: 24px; font-weight: bold;">${election.name}</h2>
+                            <p style="color: #64748b; margin: 10px 0 0 0; font-size: 14px;">Election Code: ${election.referralCode}</p>
+                        </div>
+                        
+                        <!-- Election Summary -->
+                        <div style="background-color: #f8fafc; padding: 20px; border-radius: 8px; border-left: 4px solid #2563eb; margin: 20px 0;">
+                            <h3 style="margin-top: 0; color: #1e3a8a; font-size: 18px; margin-bottom: 15px;">📊 Election Summary</h3>
+                            <table style="width: 100%; border-collapse: collapse;">
+                                <tr>
+                                    <td style="padding: 8px 0; color: #475569; font-size: 14px; font-weight: bold; width: 50%;">Election Name:</td>
+                                    <td style="padding: 8px 0; color: #1e293b; font-size: 14px;">${election.name}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #475569; font-size: 14px; font-weight: bold;">Election Code:</td>
+                                    <td style="padding: 8px 0; color: #1e293b; font-size: 14px;">${election.referralCode}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #475569; font-size: 14px; font-weight: bold;">Start Time:</td>
+                                    <td style="padding: 8px 0; color: #1e293b; font-size: 14px;">${formatDate(election.startTime)}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #475569; font-size: 14px; font-weight: bold;">End Time:</td>
+                                    <td style="padding: 8px 0; color: #1e293b; font-size: 14px;">${formatDate(election.endTime)}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #475569; font-size: 14px; font-weight: bold;">Result Publication Time:</td>
+                                    <td style="padding: 8px 0; color: #1e293b; font-size: 14px;">${formatDate(election.resultTime)}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #475569; font-size: 14px; font-weight: bold;">Total Eligible Voters:</td>
+                                    <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: bold;">${electionStats.totalVoters}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #475569; font-size: 14px; font-weight: bold;">Total Votes Cast:</td>
+                                    <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: bold;">${electionStats.totalVotes}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #475569; font-size: 14px; font-weight: bold;">Turnout Percentage:</td>
+                                    <td style="padding: 8px 0; color: #15803d; font-size: 14px; font-weight: bold;">${electionStats.turnoutPercentage}%</td>
+                                </tr>
+                            </table>
+                        </div>
+                        
+                        <!-- Results Section -->
+                        <div style="margin: 30px 0;">
+                            <h3 style="color: #1e3a8a; font-size: 20px; margin-bottom: 20px; text-align: center; border-bottom: 3px solid #3b82f6; padding-bottom: 10px;">📋 Results by Position</h3>
+                            ${resultsHtml}
+                        </div>
+                        
+                        <!-- CTA Button -->
+                        <div style="text-align: center; margin: 40px 0 30px 0;">
+                            <a href="${process.env.CLIENT_URL || 'http://localhost:3000'}/election/${election._id}/results" 
+                               style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold; font-size: 16px; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);">
+                                View Full Results Online →
+                            </a>
+                        </div>
+                        
+                        <!-- Footer Disclaimer -->
+                        <div style="background-color: #f1f5f9; padding: 15px; border-radius: 6px; margin: 30px 0 0 0; border-top: 2px solid #e2e8f0;">
+                            <p style="margin: 0; font-size: 12px; color: #64748b; text-align: center; line-height: 1.6;">
+                                <strong>Disclaimer:</strong> This is a system-generated official result. All votes have been cryptographically verified and the results are final.
+                            </p>
+                        </div>
+                    </div>
+                    
+                    <!-- Email Footer -->
+                    <div style="text-align: center; padding: 20px; margin-top: 20px;">
+                        <p style="font-size: 12px; color: #94a3b8; margin: 0;">
+                            This is an automated message from the Secure Voting System.<br>
+                            Please do not reply to this email.
+                        </p>
+                    </div>
+                </div>
+            `
+        };
+
+        const info = await transporter.sendMail(mailOptions);
+        console.log('Election results email sent: %s', info.messageId);
+        return { success: true, messageId: info.messageId };
+    } catch (error) {
+        console.error('Error sending election results email:', error);
+        return { success: false, error: error.message };
+    }
+};
+
+module.exports = { sendOTPEmail, sendRegistrationEmail, sendElectionResultsEmail };

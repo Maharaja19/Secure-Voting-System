@@ -19,6 +19,9 @@ const StudentDashboard = () => {
     const [voting, setVoting] = useState(false);
     const [showOtpDisplay, setShowOtpDisplay] = useState(true);
     const [voteSuccess, setVoteSuccess] = useState(false);
+    
+    // Check if user has already voted (view-only mode)
+    const alreadyVoted = user?.alreadyVoted || user?.allowViewOnly || false;
     const navigate = useNavigate();
 
     const getElectionStatus = (electionData) => {
@@ -169,14 +172,26 @@ const StudentDashboard = () => {
                                     <div className={styles.otpContent}>
                                         <div>
                                             <h3 style={{ fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                <ShieldCheck size={20} /> 📧 Check Your Email
+                                                {alreadyVoted ? (
+                                                    <>
+                                                        <ShieldCheck size={20} /> View-Only Mode
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <ShieldCheck size={20} /> Check Your Email
+                                                    </>
+                                                )}
                                             </h3>
                                             <p style={{ margin: '4px 0 0 0', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-                                                {user.message}
+                                                {alreadyVoted 
+                                                    ? 'You have already voted in this election. View-only access enabled.'
+                                                    : user.message}
                                             </p>
-                                            <p style={{ margin: '12px 0 0 0', color: 'var(--primary)', fontSize: '0.85rem', fontWeight: 600 }}>
-                                                🕒 Your OTP expires in 10 minutes
-                                            </p>
+                                            {!alreadyVoted && (
+                                                <p style={{ margin: '12px 0 0 0', color: 'var(--primary)', fontSize: '0.85rem', fontWeight: 600 }}>
+                                                    🕒 Your OTP expires in 10 minutes
+                                                </p>
+                                            )}
                                         </div>
                                     </div>
                                 </motion.div>
@@ -197,7 +212,9 @@ const StudentDashboard = () => {
                                                         whileHover={{ y: -5 }}
                                                         whileTap={{ scale: 0.98 }}
                                                         onClick={() => {
-                                                            setSelectedVotes(prev => ({ ...prev, [post.postName]: candidate.name }));
+                                                            if (!alreadyVoted) {
+                                                                setSelectedVotes(prev => ({ ...prev, [post.postName]: candidate.name }));
+                                                            }
                                                         }}
                                                         className={`${styles.candidateOption} ${isSelected ? styles.candidateSelected : ''}`}
                                                         layout
@@ -245,23 +262,38 @@ const StudentDashboard = () => {
                                         </div>
 
                                         <div style={{ marginBottom: '1.5rem' }}>
-                                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 800, marginBottom: '8px', color: 'var(--text-secondary)' }}>ENTER OTP FROM EMAIL</label>
+                                            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 800, marginBottom: '8px', color: 'var(--text-secondary)' }}>
+                                                {alreadyVoted 
+                                                    ? 'OTP NOT REQUIRED - View-Only Mode' 
+                                                    : 'ENTER OTP FROM EMAIL'}
+                                            </label>
                                             <motion.input
-                                                whileFocus={{ scale: 1.05, borderColor: 'var(--primary)' }}
+                                                whileFocus={alreadyVoted ? {} : { scale: 1.05, borderColor: 'var(--primary)' }}
                                                 type="text"
                                                 className="form-input"
-                                                value={otp}
-                                                onChange={e => setOtp(e.target.value)}
-                                                placeholder="Enter 6-digit code"
-                                                required
+                                                value={alreadyVoted ? 'N/A' : otp}
+                                                onChange={e => !alreadyVoted && setOtp(e.target.value)}
+                                                placeholder={alreadyVoted ? 'N/A' : 'Enter 6-digit code'}
+                                                required={!alreadyVoted}
                                                 maxLength={6}
-                                                style={{ textAlign: 'center', fontSize: '1.5rem', letterSpacing: '0.3rem', transition: 'all 0.2s' }}
+                                                disabled={alreadyVoted}
+                                                style={{ 
+                                                    textAlign: 'center', 
+                                                    fontSize: '1.5rem', 
+                                                    letterSpacing: '0.3rem', 
+                                                    transition: 'all 0.2s',
+                                                    backgroundColor: alreadyVoted ? '#f8fafc' : 'white'
+                                                }}
                                             />
                                         </div>
 
                                         <div className={styles.warningBox}>
                                             <AlertTriangle size={18} />
-                                            <span>Your vote is final and cannot be changed.</span>
+                                            <span>
+                                                {alreadyVoted 
+                                                    ? 'You have already voted. This is view-only mode.'
+                                                    : 'Your vote is final and cannot be changed.'}
+                                            </span>
                                         </div>
 
                                         <motion.button
@@ -270,7 +302,7 @@ const StudentDashboard = () => {
                                             type="submit"
                                             className="btn btn-primary btn-large"
                                             style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', position: 'relative', overflow: 'hidden' }}
-                                            disabled={voting}
+                                            disabled={voting || alreadyVoted}
                                         >
                                             <AnimatePresence mode="wait">
                                                 {voting ? (
@@ -291,7 +323,9 @@ const StudentDashboard = () => {
                                                         exit={{ y: -20, opacity: 0 }}
                                                         style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
                                                     >
-                                                        Submit My Votes <Send size={18} />
+                                                        {alreadyVoted 
+                                                            ? 'View-Only Mode' 
+                                                            : 'Submit My Votes'} <Send size={18} />
                                                     </motion.div>
                                                 )}
                                             </AnimatePresence>

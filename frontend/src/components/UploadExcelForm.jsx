@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../services/api';
 import { toast } from 'react-toastify';
-import { FileSpreadsheet, UploadCloud, CheckCircle, FileText, ChevronRight, AlertCircle } from 'lucide-react';
+import { FileSpreadsheet, UploadCloud, FileText, ChevronRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import styles from '../styles/Upload.module.css';
 
@@ -84,7 +84,7 @@ const UploadExcelForm = () => {
 
                 <div className="form-group">
                     <label className="form-label">DOCUMENT UPLOAD (.XLSX)</label>
-                    <label>| Name          | Email                    | RollNo        | Phone        | Department    |</label>
+                    <label>| Name          | Email                    | RollNo        | Phone        |</label>
                     <div className={styles.dropzone} onClick={() => !uploading && document.getElementById('file-upload').click()}>
                         <input id="file-upload" type="file" accept=".xlsx, .xls" onChange={handleFileChange} style={{ display: 'none' }} disabled={uploading} />
                         <AnimatePresence mode="wait">

@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import api from '../services/api';
 import { toast } from 'react-toastify';
-import { Search, Plus, Edit, Trash2, RefreshCw } from 'lucide-react';
+import { Search, Plus, Edit, Trash2, RefreshCw, Users } from 'lucide-react';
 import styles from '../styles/Election.module.css';
 
 const VoterManagement = () => {

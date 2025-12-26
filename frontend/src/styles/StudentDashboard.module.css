@@ -16,42 +16,53 @@
 }
 
 .pageTitle {
-    font-size: 2.5rem;
+    font-size: 2.75rem;
     font-weight: 900;
-    color: var(--text-main);
+    background: var(--primary-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
     margin: 0;
     letter-spacing: -0.04em;
+    line-height: 1.1;
 }
 
 .statusBadge {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 20px;
-    border-radius: 100px;
+    padding: 10px 24px;
+    border-radius: var(--radius-full);
     font-weight: 700;
     margin-top: 1.5rem;
     font-size: 0.875rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    box-shadow: var(--shadow-sm);
+    box-shadow: var(--shadow-md);
+    transition: all var(--transition-base);
 }
 
 .statusOngoing {
-    background: var(--primary-light);
-    color: var(--primary);
+    background: var(--primary-gradient);
+    color: white;
     border: 1px solid var(--primary);
+    animation: pulse-green 2s infinite;
 }
 
 .statusOther {
-    background: var(--surface);
+    background: var(--surface-gradient);
     color: var(--text-muted);
     border: 1px solid var(--border);
 }
 
+.statusBadge:hover {
+    transform: scale(1.05);
+    box-shadow: var(--shadow-lg);
+}
+
 .otpCard {
     margin-bottom: 3rem;
-    background: var(--surface);
+    background: var(--surface-gradient);
     border: 1px solid var(--border);
     padding: var(--spacing-xl);
     border-radius: var(--radius-xl);
@@ -67,7 +78,8 @@
     left: 0;
     width: 4px;
     height: 100%;
-    background: var(--primary);
+    background: var(--primary-gradient);
+    box-shadow: var(--shadow-md);
 }
 
 .otpContent {
@@ -79,23 +91,30 @@
 }
 
 .otpValue {
-    background: var(--background);
-    padding: 1.25rem 2.5rem;
-    border-radius: var(--radius-lg);
-    font-size: 2.25rem;
+    background: var(--primary-gradient-subtle);
+    padding: 1.5rem 3rem;
+    border-radius: var(--radius-xl);
+    font-size: 2.5rem;
     font-weight: 800;
     letter-spacing: 0.2em;
     font-family: 'JetBrains Mono', monospace;
     color: var(--primary);
-    border: 1px solid var(--border);
-    box-shadow: inset var(--shadow-sm);
+    border: 2px solid var(--accent);
+    box-shadow: var(--shadow-md), inset var(--shadow-sm);
+    transition: all var(--transition-base);
+}
+
+.otpValue:hover {
+    transform: scale(1.02);
+    box-shadow: var(--shadow-lg), inset var(--shadow-sm);
+    border-color: var(--primary);
 }
 
 .noOtpCard {
     margin-bottom: 3rem;
-    background: rgba(245, 158, 11, 0.1);
-    border: 1px solid rgba(245, 158, 11, 0.3);
-    color: #b45309;
+    background: var(--warning-bg);
+    border: 1px solid var(--warning);
+    color: var(--warning-text);
     padding: 1.25rem;
     border-radius: var(--radius-lg);
     text-align: center;
@@ -115,7 +134,32 @@
     border-radius: var(--radius-xl);
     padding: var(--spacing-xl);
     margin-bottom: 2.5rem;
-    box-shadow: var(--shadow-sm);
+    box-shadow: var(--shadow-md);
+    transition: all var(--transition-base);
+    position: relative;
+    overflow: hidden;
+}
+
+.postCard::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--primary-gradient);
+    opacity: 0;
+    transition: opacity var(--transition-base);
+}
+
+.postCard:hover {
+    box-shadow: var(--shadow-xl);
+    transform: translateY(-2px);
+    border-color: var(--accent);
+}
+
+.postCard:hover::before {
+    opacity: 1;
 }
 
 .postTitle {
@@ -133,26 +177,51 @@
 }
 
 .candidateOption {
-    background: var(--background);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    background: var(--background-gradient);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-xl);
     padding: 2rem 1.5rem;
     cursor: pointer;
     text-align: center;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: all var(--transition-base);
+    box-shadow: var(--shadow-sm);
+    position: relative;
+    overflow: hidden;
+}
+
+.candidateOption::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--primary-gradient);
+    opacity: 0;
+    transition: opacity var(--transition-base);
 }
 
 .candidateOption:hover {
-    border-color: var(--primary);
+    border-color: var(--accent);
     background: var(--surface);
-    transform: translateY(-5px);
-    box-shadow: var(--shadow-lg);
+    transform: translateY(-6px);
+    box-shadow: var(--shadow-xl);
+}
+
+.candidateOption:hover::before {
+    opacity: 1;
 }
 
 .candidateSelected {
-    border: 2px solid var(--primary);
-    background: var(--primary-light);
-    box-shadow: 0 0 0 4px var(--primary-light);
+    border: 3px solid var(--primary);
+    background: var(--primary-gradient-subtle);
+    box-shadow: 0 0 0 4px var(--accent-alpha), var(--shadow-lg);
+    transform: translateY(-4px);
+}
+
+.candidateSelected::before {
+    opacity: 1;
+    height: 6px;
 }
 
 .candidateName {
@@ -173,11 +242,13 @@
 .votingSidebar {
     position: sticky;
     top: 100px;
-    background: var(--surface);
+    background: var(--surface-gradient);
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
     padding: var(--spacing-xl);
     box-shadow: var(--shadow-xl);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
 }
 
 .confirmationBox {
@@ -189,16 +260,18 @@
 }
 
 .warningBox {
-    background: rgba(239, 68, 68, 0.05);
-    color: var(--error);
-    padding: 1rem;
-    border-radius: var(--radius-md);
+    background: var(--error-bg);
+    color: var(--error-text);
+    padding: 1.25rem;
+    border-radius: var(--radius-lg);
     font-size: 0.875rem;
     margin-bottom: 1.5rem;
     display: flex;
-    gap: 10px;
-    font-weight: 500;
-    border: 1px solid rgba(239, 68, 68, 0.1);
+    gap: 12px;
+    font-weight: 600;
+    border: 1px solid var(--error);
+    box-shadow: var(--shadow-sm);
+    animation: fadeUp 0.5s ease-out;
 }
 
 .inactiveCard {

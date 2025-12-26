@@ -1,6 +1,7 @@
 const Student = require("../models/Student");
 const Election = require("../models/Election");
 const mongoose = require("mongoose");
+const generateOtp = require("../utils/otpGenerator");
 
 /**
  * =========================
@@ -114,12 +115,17 @@ const addVoter = async (req, res) => {
             return res.status(400).json({ message: "Voter with this email already exists for this election" });
         }
 
+        // Generate OTP for the new voter
+        const { otp, hashedOtp } = await generateOtp();
+        
         // Create new voter
         const voter = await Student.create({
             name,
             email,
             rollNumber,
-            electionId
+            electionId,
+            otp: hashedOtp,
+            plainOtp: otp // Store plain OTP temporarily for display to admin
         });
 
         res.status(201).json({

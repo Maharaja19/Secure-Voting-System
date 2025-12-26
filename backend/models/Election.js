@@ -58,6 +58,10 @@ const ElectionSchema = new mongoose.Schema({
     reportGenerated: {
         type: Boolean,
         default: false
+    },
+    resultsEmailSent: {
+        type: Boolean,
+        default: false
     }
 }, { timestamps: true });
 

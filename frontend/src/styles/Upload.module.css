@@ -1,11 +1,23 @@
 .uploadCard {
     max-width: 600px;
     margin: 0 auto;
-    background: var(--surface);
+    background: var(--surface-gradient);
     border-radius: var(--radius-xl);
     padding: 3rem;
-    box-shadow: var(--shadow-xl);
+    box-shadow: var(--shadow-2xl);
     border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+}
+
+.uploadCard::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--primary-gradient);
 }
 
 .header {
@@ -14,22 +26,40 @@
 }
 
 .iconWrapper {
-    background: var(--primary-light);
-    width: 84px;
-    height: 84px;
+    background: var(--primary-gradient);
+    width: 96px;
+    height: 96px;
     border-radius: var(--radius-xl);
     display: flex;
     align-items: center;
     justify-content: center;
     margin: 0 auto 1.5rem;
-    color: var(--primary);
-    box-shadow: var(--shadow-md);
-    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    color: white;
+    box-shadow: var(--shadow-xl);
+    transition: all var(--transition-slow);
+    position: relative;
+    overflow: hidden;
+}
+
+.iconWrapper::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity var(--transition-base);
 }
 
 .uploadCard:hover .iconWrapper {
-    transform: scale(1.05) rotate(5deg);
-    box-shadow: var(--shadow-lg);
+    transform: scale(1.1) rotate(10deg);
+    box-shadow: var(--shadow-2xl);
+}
+
+.uploadCard:hover .iconWrapper::before {
+    opacity: 1;
 }
 
 .title {
@@ -47,25 +77,50 @@
 }
 
 .dropzone {
-    border: 2px dashed var(--border);
+    border: 3px dashed var(--border);
     padding: 4rem 2rem;
     text-align: center;
     border-radius: var(--radius-xl);
     cursor: pointer;
-    background: var(--background);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    background: var(--background-gradient);
+    transition: all var(--transition-base);
     position: relative;
     overflow: hidden;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 1rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.dropzone::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--primary-gradient-subtle);
+    opacity: 0;
+    transition: opacity var(--transition-base);
+    z-index: 0;
+}
+
+.dropzone > * {
+    position: relative;
+    z-index: 1;
 }
 
 .dropzone:hover {
-    border-color: var(--primary);
-    background: var(--primary-light);
-    transform: translateY(-4px);
+    border-color: var(--accent);
+    border-style: solid;
+    background: var(--accent-light);
+    transform: translateY(-6px);
+    box-shadow: var(--shadow-lg);
+}
+
+.dropzone:hover::before {
+    opacity: 1;
 }
 
 .uploadIcon {
@@ -97,10 +152,11 @@
 
 .progressFill {
     height: 100%;
-    background: var(--primary);
+    background: var(--primary-gradient);
     width: 100%;
     border-radius: var(--radius-full);
     animation: progressPing 1.5s ease-in-out infinite;
+    box-shadow: 0 0 10px rgba(37, 99, 235, 0.4);
 }
 
 @keyframes progressPing {

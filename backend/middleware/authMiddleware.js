@@ -1,7 +1,16 @@
 const { verifyToken } = require("../config/jwt");
 
 const authMiddleware = (req, res, next) => {
-    // Get token from header
+    // First check if user is authenticated via Passport session (Google OAuth)
+    if (req.user && req.isAuthenticated()) {
+        // User is authenticated via session, ensure consistent structure for downstream middleware
+        // Add userId field to match JWT structure
+        req.user.userId = req.user._id;
+        next();
+        return;
+    }
+
+    // If not authenticated via session, check for JWT token in header
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {

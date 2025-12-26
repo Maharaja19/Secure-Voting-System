@@ -18,8 +18,16 @@ const StudentLogin = () => {
         setIsLoading(true);
         const result = await loginStudent(email, referralCode);
         if (result.success) {
-            toast.success('Login Successful!');
-            navigate('/dashboard/student');
+            // Check if user has already voted (view-only mode)
+            const userData = JSON.parse(localStorage.getItem('user'));
+            if (userData && userData.allowViewOnly) {
+                toast.info('View-only access enabled. You have already voted in this election.');
+                // Navigate directly to election details page instead of dashboard
+                navigate(`/election/${userData.electionId}`);
+            } else {
+                toast.success('Login Successful!');
+                navigate('/dashboard/student');
+            }
         } else {
             toast.error(result.message);
         }
@@ -40,6 +48,10 @@ const StudentLogin = () => {
                     </div>
                     <h1>Student Login</h1>
                     <p className={styles.subtitle}>Secure access to your voting portal</p>
+                <div className={styles.infoBox} style={{ background: '#f0f9ff', border: '1px solid #bae6fd', color: '#0369a1', padding: '12px', borderRadius: '8px', marginBottom: '16px', fontSize: '0.9rem' }}>
+                    <p style={{ margin: '0 0 8px 0' }}><strong>Already voted?</strong> Log in with your credentials to view election details and results.</p>
+                    <p style={{ margin: '0' }}>OTP is only required for first-time voting.</p>
+                </div>
                 </div>
 
                 <form onSubmit={handleSubmit} className={styles.form}>

@@ -6,12 +6,14 @@ const {
     batchVote,
     getElectionStatus,
     getResults,
+    getPublishedResults,
     getElectionById,
     updateElectionTimeline,
     updateElectionPosts,
     updateElection,
     generateReport,
-    getLiveStats
+    getLiveStats,
+    getDetailedAnalytics
 } = require("../controllers/electionController");
 
 const authMiddleware = require("../middleware/authMiddleware");
@@ -64,9 +66,9 @@ router.post(
 
 // Check election status
 router.get(
-    "/status/:electionId",
+    "/:electionId/status",
     authMiddleware,
-    roleCheck(["student"]),
+    roleCheck(["student", "faculty"]),
     getElectionStatus
 );
 
@@ -76,6 +78,12 @@ router.get(
     authMiddleware,
     roleCheck(["faculty", "student"]),
     getResults
+);
+
+// View published results (public access after resultTime)
+router.get(
+    "/:electionId/published-results",
+    getPublishedResults
 );
 
 // Update election timeline
@@ -115,6 +123,14 @@ router.get(
     "/:electionId/live-stats",
     authMiddleware,
     getLiveStats
+);
+
+// Get detailed analytics (for faculty/admin)
+router.get(
+    "/:electionId/detailed-analytics",
+    authMiddleware,
+    roleCheck(["faculty"]),
+    getDetailedAnalytics
 );
 
 // Get election by ID (public route for election details page - MUST be last)

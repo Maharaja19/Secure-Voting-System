@@ -14,6 +14,7 @@ const ElectionDetailsPage = () => {
     const { role } = useAuth();
     const navigate = useNavigate();
     const [election, setElection] = useState(null);
+    const [liveStats, setLiveStats] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [editingElection, setEditingElection] = useState(null);
@@ -32,6 +33,34 @@ const ElectionDetailsPage = () => {
         };
 
         fetchElection();
+    }, [electionId]);
+
+    // Set up polling for live stats
+    useEffect(() => {
+        let pollingInterval;
+        
+        const fetchLiveStats = async () => {
+            try {
+                const response = await api.get(`/election/${electionId}/live-stats`);
+                setLiveStats(response.data);
+            } catch (err) {
+                console.error('Failed to fetch live stats:', err);
+                // Don't show error toast for live stats as it's not critical
+            }
+        };
+        
+        // Fetch immediately
+        fetchLiveStats();
+        
+        // Set up polling every 10 seconds
+        pollingInterval = setInterval(fetchLiveStats, 10000);
+        
+        // Clean up interval on unmount
+        return () => {
+            if (pollingInterval) {
+                clearInterval(pollingInterval);
+            }
+        };
     }, [electionId]);
 
     const canEditElection = (electionData) => {
@@ -230,6 +259,49 @@ const ElectionDetailsPage = () => {
                                         label="Until Results"
                                     />
                                 )}
+                                {getElectionStatus(election) === 'RESULT_PUBLISHED' && (
+                                    <div style={{ padding: '0.5rem 1rem', borderRadius: 'var(--radius-full)', background: 'var(--success-bg)', color: 'var(--success)', fontWeight: '600' }}>
+                                        Results Published
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Live Vote Statistics */}
+                        <div style={{ marginBottom: '2rem', padding: '1.5rem', background: 'var(--background)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)', position: 'relative' }}>
+                            <h3 style={{ marginBottom: '1rem', fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <BarChart2 size={20} style={{ color: 'var(--primary)' }} />
+                                Live Vote Statistics
+                            </h3>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
+                                <div style={{ padding: '1rem', background: 'var(--surface)', borderRadius: 'var(--radius-md)', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
+                                    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: 'var(--primary-gradient)', opacity: 0.3 }}></div>
+                                    <div style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--primary)', marginBottom: '0.25rem' }}>
+                                        {liveStats ? liveStats.votesCast : '--'}
+                                    </div>
+                                    <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Votes Cast</div>
+                                </div>
+                                <div style={{ padding: '1rem', background: 'var(--surface)', borderRadius: 'var(--radius-md)', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
+                                    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: 'var(--text-main)', opacity: 0.3 }}></div>
+                                    <div style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--text-main)', marginBottom: '0.25rem' }}>
+                                        {liveStats ? liveStats.totalVoters : '--'}
+                                    </div>
+                                    <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Total Voters</div>
+                                </div>
+                                <div style={{ padding: '1rem', background: 'var(--surface)', borderRadius: 'var(--radius-md)', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
+                                    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: 'var(--success-gradient)', opacity: 0.3 }}></div>
+                                    <div style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--success)', marginBottom: '0.25rem' }}>
+                                        {liveStats ? `${liveStats.turnoutPercentage}%` : '--%'}
+                                    </div>
+                                    <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Turnout</div>
+                                </div>
+                                <div style={{ padding: '1rem', background: 'var(--surface)', borderRadius: 'var(--radius-md)', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
+                                    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: 'var(--warning-gradient)', opacity: 0.3 }}></div>
+                                    <div style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--warning)', marginBottom: '0.25rem' }}>
+                                        {liveStats ? liveStats.remainingVoters : '--'}
+                                    </div>
+                                    <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Remaining Voters</div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -259,7 +331,53 @@ const ElectionDetailsPage = () => {
                         ))}
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', flexWrap: 'wrap' }}>
+                        {role === 'faculty' && getElectionStatus(election) === 'RESULT_PUBLISHED' && (
+                            <button
+                                className="btn btn-secondary"
+                                onClick={async () => {
+                                    try {
+                                        // Download the PDF report using the API service to include session cookies
+                                        const response = await api.get(`/election/${electionId}/report`, {
+                                            responseType: 'blob'
+                                        });
+                                        
+                                        // Create a blob from the response data
+                                        const blob = new Blob([response.data], { type: 'application/pdf' });
+                                        
+                                        // Create a download link
+                                        const url = window.URL.createObjectURL(blob);
+                                        const link = document.createElement('a');
+                                        link.href = url;
+                                        
+                                        // Extract filename from content-disposition header or use default name
+                                        const contentDisposition = response.headers['content-disposition'];
+                                        let filename = `election_report_${electionId}.pdf`;
+                                        if (contentDisposition) {
+                                            const filenameMatch = contentDisposition.match(/filename="(.+)"/);
+                                            if (filenameMatch && filenameMatch.length > 1) {
+                                                filename = filenameMatch[1];
+                                            }
+                                        }
+                                        
+                                        link.setAttribute('download', filename);
+                                        document.body.appendChild(link);
+                                        link.click();
+                                        document.body.removeChild(link);
+                                        
+                                        // Clean up the URL object
+                                        window.URL.revokeObjectURL(url);
+                                    } catch (error) {
+                                        console.error('Failed to download report:', error);
+                                        toast.error('Failed to download report');
+                                    }
+                                }}
+                                style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                            >
+                                <BarChart2 size={16} />
+                                Download Report
+                            </button>
+                        )}
                         <button
                             className="btn btn-primary"
                             onClick={handleViewResults}

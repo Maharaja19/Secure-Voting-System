@@ -2,6 +2,8 @@ import axios from 'axios';
 
 const api = axios.create({
     baseURL: (import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : 'http://localhost:5000/api'),
+    // Include cookies for session-based authentication
+    withCredentials: true,
     // Remove default Content-Type to let axios set it automatically based on request data
 });
 

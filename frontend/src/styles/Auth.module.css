@@ -15,11 +15,22 @@
     max-width: 440px;
     background: var(--surface);
     border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-xl);
+    box-shadow: var(--shadow-2xl);
     padding: var(--spacing-2xl);
     border: 1px solid var(--border);
     position: relative;
     overflow: hidden;
+    background: var(--surface-gradient);
+}
+
+.container::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--primary-gradient);
 }
 
 [data-theme="dark"] .container {
@@ -34,17 +45,23 @@
 }
 
 .logoCircle {
-    width: 64px;
-    height: 64px;
-    background: linear-gradient(135deg, var(--primary), var(--primary-hover));
-    border-radius: var(--radius-md);
+    width: 72px;
+    height: 72px;
+    background: var(--primary-gradient);
+    border-radius: var(--radius-xl);
     display: flex;
     align-items: center;
     justify-content: center;
     color: white;
     margin: 0 auto var(--spacing-lg);
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--shadow-xl);
     transform: rotate(-5deg);
+    transition: all var(--transition-base);
+}
+
+.container:hover .logoCircle {
+    transform: rotate(0deg) scale(1.05);
+    box-shadow: var(--shadow-2xl);
 }
 
 .header h1 {
@@ -73,24 +90,33 @@
 
 .input {
     width: 100%;
-    padding: 0.8rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--background);
+    padding: 0.875rem 1.25rem;
+    border: 2px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
     color: var(--text-main);
     font-size: 1rem;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: all var(--transition-base);
+    box-shadow: var(--shadow-sm);
 }
 
 .input:focus {
     outline: none;
-    border-color: var(--primary);
-    box-shadow: 0 0 0 4px var(--primary-light);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-alpha), var(--shadow-md);
     background: var(--surface);
+    transform: translateY(-1px);
+}
+
+.input:valid:not(:placeholder-shown) {
+    border-color: var(--success);
+    background: var(--success-bg);
 }
 
 .inputError {
     border-color: var(--error);
+    background: var(--error-bg);
+    animation: shake 0.4s cubic-bezier(.36, .07, .19, .97) both;
 }
 
 .passwordWrapper {
@@ -108,20 +134,30 @@
     cursor: pointer;
     font-size: 0.85rem;
     font-weight: 600;
+    padding: 0.5rem;
+    border-radius: var(--radius-md);
+    transition: all var(--transition-base);
 }
 
 .passwordToggle:hover {
     color: var(--primary);
+    background: var(--accent-light);
+    transform: scale(1.1);
 }
 
 .errorMessage {
     display: flex;
     align-items: center;
-    gap: 6px;
-    color: var(--error);
-    font-size: 0.8rem;
-    margin-top: 6px;
-    font-weight: 500;
+    gap: 8px;
+    color: var(--error-text);
+    font-size: 0.875rem;
+    margin-top: 8px;
+    font-weight: 600;
+    padding: 0.5rem 0.75rem;
+    background: var(--error-bg);
+    border-radius: var(--radius-md);
+    border: 1px solid rgba(220, 38, 38, 0.2);
+    animation: shake 0.4s cubic-bezier(.36, .07, .19, .97) both;
 }
 
 .footer {

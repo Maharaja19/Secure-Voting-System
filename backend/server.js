@@ -9,7 +9,7 @@ dotenv.config();
 
 // Load passport after dotenv.config() to ensure environment variables are available
 const passport = require("./config/passport");
-const { scheduleReportGeneration } = require("./services/pdfScheduler");
+const { scheduleReportGeneration, scheduleResultsEmails } = require("./services/pdfScheduler");
 
 // Routes
 const facultyRoutes = require("./routes/facultyRoutes");
@@ -22,8 +22,9 @@ connectDB();
 const app = express();
 
 // CORS configuration with restricted origins
+const clientUrl = process.env.CLIENT_URL || 'http://localhost:3000';
 const corsOptions = {
-    origin: process.env.CLIENT_URL || 'http://localhost:3000',
+    origin: clientUrl,
     credentials: true,
     optionsSuccessStatus: 200
 };
@@ -31,11 +32,25 @@ app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Session middleware
+// Session middleware with explicit cookie configuration for cross-origin requests
+// Note: For localhost with different ports, browsers treat as same-site, so 'lax' works
+// For production HTTPS, use 'none' with secure: true for cross-origin support
+const isProduction = process.env.NODE_ENV === 'production';
+const isHttps = clientUrl.startsWith('https://');
+
 app.use(session({
   secret: process.env.JWT_SECRET || 'fallback_secret_key',
   resave: false,
-  saveUninitialized: false
+  saveUninitialized: false,
+  name: 'connect.sid', // Explicit cookie name
+  cookie: {
+    sameSite: isProduction && isHttps ? 'none' : 'lax',
+    secure: isProduction && isHttps,
+    httpOnly: true,
+    maxAge: 24 * 60 * 60 * 1000, // 24 hours
+    // Don't set domain for localhost, let browser handle it
+    // path: '/' is default
+  }
 }));
 
 // Passport middleware
@@ -58,4 +73,7 @@ app.listen(PORT, () => {
     // Start PDF auto-generation scheduler
     scheduleReportGeneration();
     console.log('PDF auto-generation scheduler started');
+    // Start results email scheduler
+    scheduleResultsEmails();
+    console.log('Results email scheduler started');
 });

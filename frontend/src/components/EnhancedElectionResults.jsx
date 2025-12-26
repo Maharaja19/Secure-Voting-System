@@ -72,7 +72,26 @@ const EnhancedElectionResults = ({ electionId }) => {
                 } else {
                     console.log('Status: PUBLISHED - Fetching results...');
                     setElectionStatus('PUBLISHED');
-                    const resultsResponse = await api.get(`/election/${electionId}/results`);
+                    // Try authenticated endpoint first, fall back to public endpoint
+                    let resultsResponse;
+                    try {
+                        resultsResponse = await api.get(`/election/${electionId}/results`);
+                        console.log('Successfully fetched from authenticated endpoint');
+                    } catch (authError) {
+                        console.error('Authenticated request failed:', authError);
+                        // If authenticated request fails, try the public endpoint
+                        if (authError.response?.status === 401 || authError.response?.status === 403) {
+                            try {
+                                resultsResponse = await api.get(`/election/${electionId}/published-results`);
+                                console.log('Successfully fetched from public endpoint');
+                            } catch (publicError) {
+                                console.error('Public endpoint also failed:', publicError);
+                                throw publicError; // Throw the public endpoint error to be caught by the outer catch block
+                            }
+                        } else {
+                            throw authError; // Re-throw if it's a different error
+                        }
+                    }
                     console.log('Results data:', resultsResponse.data);
                     setData(resultsResponse.data);
                     triggerConfetti();
@@ -86,6 +105,8 @@ const EnhancedElectionResults = ({ electionId }) => {
                 });
                 if (err.response && err.response.status === 403) {
                     setError('Results are not published yet.');
+                } else if (err.response && err.response.status === 404) {
+                    setError('Election not found.');
                 } else {
                     setError('Failed to load results.');
                 }
@@ -107,7 +128,28 @@ const EnhancedElectionResults = ({ electionId }) => {
                 if (now >= resultTime && electionStatus === 'COUNTDOWN') {
                     try {
                         setElectionStatus('PUBLISHED');
-                        const resultsResponse = await api.get(`/election/${electionId}/results`);
+                        // Try authenticated endpoint first, fall back to public endpoint
+                        let resultsResponse;
+                        try {
+                            resultsResponse = await api.get(`/election/${electionId}/results`);
+                        } catch (authError) {
+                            console.error('Authenticated request failed in timer:', authError);
+                            // If authenticated request fails, try the public endpoint
+                            if (authError.response?.status === 401 || authError.response?.status === 403) {
+                                try {
+                                    resultsResponse = await api.get(`/election/${electionId}/published-results`);
+                                    console.log('Successfully fetched from public endpoint in timer');
+                                } catch (publicError) {
+                                    console.error('Public endpoint also failed in timer:', publicError);
+                                    setError('Failed to load results.');
+                                    return;
+                                }
+                            } else {
+                                setError('Failed to load results.');
+                                console.error('Error fetching results after timer:', authError);
+                                return;
+                            }
+                        }
                         setData(resultsResponse.data);
                         triggerConfetti();
                     } catch (err) {

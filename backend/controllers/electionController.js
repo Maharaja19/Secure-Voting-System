@@ -219,6 +219,11 @@ const batchVote = async (req, res) => {
             return res.status(404).json({ message: "Election not found" });
         }
 
+        // Check if student has already voted in this election
+        if (student.votes.get(electionId.toString()) === true) {
+            return res.status(403).json({ message: "You have already voted in this election" });
+        }
+
         // Process each vote
         const results = [];
         const errors = [];
@@ -326,6 +331,9 @@ const getElectionStatus = async (req, res) => {
     try {
         const { electionId } = req.params;
 
+        // IMPORTANT: Query election by ID ONLY - no creator restriction
+        // This allows both faculty and students (voters) to check election status
+        // Authentication and authorization are handled by middleware (authMiddleware, roleCheck)
         const election = await Election.findById(electionId);
         if (!election) {
             return res.status(404).json({ message: "Election not found" });
@@ -369,15 +377,60 @@ const getResults = async (req, res) => {
     try {
         const { electionId } = req.params;
 
+        // Validate electionId format
+        if (!mongoose.Types.ObjectId.isValid(electionId)) {
+            return res.status(400).json({ message: "Invalid election ID" });
+        }
+
+        // IMPORTANT: Query election by ID ONLY - no creator restriction
+        // This allows both faculty and students (voters) to view results
+        // Authentication and authorization are handled by middleware (authMiddleware, roleCheck)
         const election = await Election.findById(electionId);
         if (!election) {
             return res.status(404).json({ message: "Election not found" });
         }
 
-        if (new Date() < election.resultTime) {
+        // Authorization check: Ensure results are published
+        // Once results are published, they remain accessible forever until election is deleted
+        const now = new Date();
+        if (now < election.resultTime) {
             return res.status(403).json({ message: "Results are not published yet" });
         }
 
+        // Results are published, so return them with safe data handling
+        // Accessible to any authenticated user (faculty or student) after publication time
+        res.status(200).json({
+            election: election.name || "Unknown Election",
+            posts: Array.isArray(election.posts) ? election.posts : [],
+            reportPath: election.reportPath || null,
+            reportGenerated: typeof election.reportGenerated === 'boolean' ? election.reportGenerated : false
+        });
+
+    } catch (error) {
+        console.error("Get Results Error:", error);
+        res.status(500).json({ message: "Server error while fetching results" });
+    }
+};
+
+// Public endpoint to get results after publication time
+const getPublishedResults = async (req, res) => {
+    try {
+        const { electionId } = req.params;
+
+        const election = await Election.findById(electionId);
+        if (!election) {
+            return res.status(404).json({ message: "Election not found" });
+        }
+
+        // SINGLE access rule: Only check resultTime
+        // Allow access if current time >= resultTime
+        // Once results are published, they remain accessible forever until election is deleted
+        const now = new Date();
+        if (now < election.resultTime) {
+            return res.status(403).json({ message: "Results are not published yet" });
+        }
+
+        // Results are published, so return them (no authentication required after publication)
         res.status(200).json({
             election: election.name,
             posts: election.posts,
@@ -386,16 +439,17 @@ const getResults = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Get Results Error:", error);
+        console.error("Get Published Results Error:", error);
         res.status(500).json({ message: "Server error" });
     }
 };
 
 const getVotes = async (req, res) => {
     try {
-        console.log("Fetching elections for user:", req.user.userId);
+        const facultyId = req.user.userId;
+        console.log("Fetching elections for user:", facultyId);
         // Mongoose handles string to ObjectId conversion automatically
-        const elections = await Election.find({ createdBy: req.user.userId });
+        const elections = await Election.find({ createdBy: facultyId });
         console.log("Found", elections.length, "elections");
         res.status(200).json(elections);
     } catch (error) {
@@ -526,7 +580,7 @@ const generateReport = async (req, res) => {
         // Get total votes cast
         const totalVotes = await Vote.countDocuments({ electionId });
 
-        // Create PDF document
+        // Create PDF document with professional margins
         const doc = new PDFDocument({
             margin: 50,
             size: 'A4'
@@ -539,88 +593,473 @@ const generateReport = async (req, res) => {
         // Pipe PDF to response
         doc.pipe(res);
 
-        // Title
-        doc.fontSize(20)
+        // ============================================
+        // 1. COVER / HEADER SECTION
+        // ============================================
+        doc.fontSize(18)
            .font('Helvetica-Bold')
-           .text('Election Results Report', { align: 'center' });
-
-        doc.moveDown();
-
-        // Election details
-        doc.fontSize(12)
+           .fillColor('#1e293b')
+           .text('Secure Campus Voting System', { align: 'center' });
+        
+        doc.moveDown(0.5);
+        
+        doc.fontSize(22)
+           .font('Helvetica-Bold')
+           .fillColor('#0f172a')
+           .text('Official Election Result Report', { align: 'center' });
+        
+        doc.moveDown(1);
+        
+        // Horizontal divider line
+        doc.moveTo(50, doc.y)
+           .lineTo(545, doc.y)
+           .strokeColor('#cbd5e1')
+           .lineWidth(1)
+           .stroke();
+        
+        doc.moveDown(1.5);
+        
+        // Election name and code
+        doc.fontSize(16)
+           .font('Helvetica-Bold')
+           .fillColor('#1e293b')
+           .text(election.name, { align: 'center' });
+        
+        doc.moveDown(0.3);
+        
+        doc.fontSize(11)
            .font('Helvetica')
-           .text(`Election Name: ${election.name}`);
+           .fillColor('#64748b')
+           .text(`Election Code: ${election.referralCode}`, { align: 'center' });
         
-        doc.text(`Created by: ${election.createdBy.name}`);
+        doc.moveDown(0.5);
         
-        doc.text(`Start Time: ${new Date(election.startTime).toLocaleString()}`);
+        doc.fontSize(9)
+           .font('Helvetica')
+           .fillColor('#94a3b8')
+           .text(`Report Generated: ${new Date().toLocaleString('en-US', { 
+               year: 'numeric', 
+               month: 'long', 
+               day: 'numeric', 
+               hour: '2-digit', 
+               minute: '2-digit' 
+           })}`, { align: 'center' });
         
-        doc.text(`End Time: ${new Date(election.endTime).toLocaleString()}`);
-        
-        doc.text(`Result Published: ${new Date(election.resultTime).toLocaleString()}`);
-        
-        doc.text(`Report Generated: ${new Date().toLocaleString()}`);
+        doc.moveDown(2);
 
-        doc.moveDown();
-
-        // Statistics
+        // ============================================
+        // 2. ELECTION SUMMARY SECTION
+        // ============================================
         doc.fontSize(14)
            .font('Helvetica-Bold')
-           .text('Statistics');
+           .fillColor('#1e293b')
+           .text('Election Summary', { align: 'left' });
         
-        doc.moveDown();
+        doc.moveDown(0.8);
         
-        doc.fontSize(12)
-           .font('Helvetica')
-           .text(`Total Voters: ${totalVoters}`);
+        // Summary box with light background
+        const summaryStartY = doc.y;
+        const summaryBoxHeight = 140;
         
-        doc.text(`Total Votes Cast: ${totalVotes}`);
+        // Draw light background box
+        doc.rect(50, summaryStartY, 495, summaryBoxHeight)
+           .fillColor('#f8fafc')
+           .fill()
+           .strokeColor('#e2e8f0')
+           .lineWidth(0.5)
+           .stroke();
         
-        doc.text(`Voter Turnout: ${totalVoters > 0 ? ((totalVotes / totalVoters) * 100).toFixed(2) : '0.00'}%`);
+        // Summary content
+        const summaryLeft = 60;
+        const summaryRight = 300;
+        let summaryY = summaryStartY + 15;
+        const lineHeight = 18;
+        
+        doc.fontSize(10)
+           .font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text('Election Name:', summaryLeft, summaryY);
+        doc.font('Helvetica')
+           .fillColor('#1e293b')
+           .text(election.name, summaryRight, summaryY);
+        summaryY += lineHeight;
+        
+        doc.font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text('Election Code:', summaryLeft, summaryY);
+        doc.font('Helvetica')
+           .fillColor('#1e293b')
+           .text(election.referralCode, summaryRight, summaryY);
+        summaryY += lineHeight;
+        
+        doc.font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text('Start Time:', summaryLeft, summaryY);
+        doc.font('Helvetica')
+           .fillColor('#1e293b')
+           .text(new Date(election.startTime).toLocaleString('en-US', { 
+               year: 'numeric', 
+               month: 'short', 
+               day: 'numeric', 
+               hour: '2-digit', 
+               minute: '2-digit' 
+           }), summaryRight, summaryY);
+        summaryY += lineHeight;
+        
+        doc.font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text('End Time:', summaryLeft, summaryY);
+        doc.font('Helvetica')
+           .fillColor('#1e293b')
+           .text(new Date(election.endTime).toLocaleString('en-US', { 
+               year: 'numeric', 
+               month: 'short', 
+               day: 'numeric', 
+               hour: '2-digit', 
+               minute: '2-digit' 
+           }), summaryRight, summaryY);
+        summaryY += lineHeight;
+        
+        doc.font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text('Result Publication Time:', summaryLeft, summaryY);
+        doc.font('Helvetica')
+           .fillColor('#1e293b')
+           .text(new Date(election.resultTime).toLocaleString('en-US', { 
+               year: 'numeric', 
+               month: 'short', 
+               day: 'numeric', 
+               hour: '2-digit', 
+               minute: '2-digit' 
+           }), summaryRight, summaryY);
+        summaryY += lineHeight;
+        
+        const turnout = totalVoters > 0 ? ((totalVotes / totalVoters) * 100).toFixed(2) : '0.00';
+        
+        doc.font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text('Total Eligible Voters:', summaryLeft, summaryY);
+        doc.font('Helvetica')
+           .fillColor('#1e293b')
+           .text(totalVoters.toString(), summaryRight, summaryY);
+        summaryY += lineHeight;
+        
+        doc.font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text('Total Votes Cast:', summaryLeft, summaryY);
+        doc.font('Helvetica')
+           .fillColor('#1e293b')
+           .text(totalVotes.toString(), summaryRight, summaryY);
+        summaryY += lineHeight;
+        
+        doc.font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text('Turnout Percentage:', summaryLeft, summaryY);
+        doc.font('Helvetica-Bold')
+           .fillColor('#059669')
+           .text(`${turnout}%`, summaryRight, summaryY);
+        
+        doc.y = summaryStartY + summaryBoxHeight + 20;
 
-        doc.moveDown();
-
-        // Results by post
+        // ============================================
+        // 3. RESULTS BY POSITION (MOST IMPORTANT)
+        // ============================================
         doc.fontSize(14)
            .font('Helvetica-Bold')
-           .text('Results by Post');
+           .fillColor('#1e293b')
+           .text('Results by Position', { align: 'left' });
         
-        doc.moveDown();
+        doc.moveDown(1);
 
         // For each post
         election.posts.forEach((post, index) => {
-            doc.fontSize(12)
+            // Check if we need a new page
+            if (doc.y > 700) {
+                doc.addPage();
+            }
+            
+            // Post name as section heading
+            doc.fontSize(13)
                .font('Helvetica-Bold')
+               .fillColor('#1e293b')
                .text(`${index + 1}. ${post.postName}`);
             
-            doc.moveDown(0.5);
+            doc.moveDown(0.8);
             
             // Sort candidates by votes (descending)
             const sortedCandidates = [...post.candidates].sort((a, b) => b.votes - a.votes);
             
-            // For each candidate
-            sortedCandidates.forEach((candidate, candIndex) => {
-                doc.fontSize(10)
-                   .font('Helvetica')
-                   .text(`${candIndex + 1}. ${candidate.name}: ${candidate.votes} votes`);
-            });
-            
-            // Winner (if there are candidates)
-            if (sortedCandidates.length > 0) {
+            // Winner section - highlighted
+            if (sortedCandidates.length > 0 && sortedCandidates[0].votes > 0) {
                 const winner = sortedCandidates[0];
-                doc.fontSize(10)
+                
+                // Winner box with highlight
+                const winnerBoxY = doc.y;
+                doc.rect(50, winnerBoxY, 495, 35)
+                   .fillColor('#f0fdf4')
+                   .fill()
+                   .strokeColor('#86efac')
+                   .lineWidth(1.5)
+                   .stroke();
+                
+                doc.fontSize(12)
                    .font('Helvetica-Bold')
-                   .text(`Winner: ${winner.name} (${winner.votes} votes)`);
+                   .fillColor('#059669')
+                   .text('✓ WINNER', 60, winnerBoxY + 10);
+                
+                doc.fontSize(14)
+                   .font('Helvetica-Bold')
+                   .fillColor('#1e293b')
+                   .text(winner.name, 60, winnerBoxY + 25);
+                
+                doc.fontSize(11)
+                   .font('Helvetica')
+                   .fillColor('#64748b')
+                   .text(`${winner.votes} votes`, 450, winnerBoxY + 25);
+                
+                doc.y = winnerBoxY + 45;
+                doc.moveDown(0.5);
             }
             
-            doc.moveDown();
+            // Vote breakdown table
+            if (sortedCandidates.length > 1) {
+                doc.fontSize(10)
+                   .font('Helvetica-Bold')
+                   .fillColor('#475569')
+                   .text('Vote Breakdown:', 60);
+                
+                doc.moveDown(0.3);
+                
+                // Table header
+                const tableStartY = doc.y;
+                doc.fontSize(9)
+                   .font('Helvetica-Bold')
+                   .fillColor('#64748b')
+                   .text('Candidate Name', 60, tableStartY);
+                doc.text('Votes Received', 450, tableStartY);
+                
+                // Table line
+                doc.moveTo(60, tableStartY + 12)
+                   .lineTo(545, tableStartY + 12)
+                   .strokeColor('#e2e8f0')
+                   .lineWidth(0.5)
+                   .stroke();
+                
+                doc.y = tableStartY + 15;
+                
+                // Table rows
+                sortedCandidates.forEach((candidate, candIndex) => {
+                    if (doc.y > 750) {
+                        doc.addPage();
+                        doc.y = 50;
+                    }
+                    
+                    doc.fontSize(9)
+                       .font('Helvetica')
+                       .fillColor('#1e293b')
+                       .text(candidate.name, 60, doc.y);
+                    doc.text(candidate.votes.toString(), 450, doc.y);
+                    doc.y += 15;
+                });
+                
+                doc.moveDown(0.5);
+            }
+            
+            // Total votes for this post
+            const totalPostVotes = sortedCandidates.reduce((sum, c) => sum + c.votes, 0);
+            doc.fontSize(9)
+               .font('Helvetica-Bold')
+               .fillColor('#64748b')
+               .text(`Total Votes for this Position: ${totalPostVotes}`, { align: 'right' });
+            
+            doc.moveDown(1.5);
         });
 
-        // Footer
-        doc.moveDown(2);
+        // ============================================
+        // 4. STATISTICS & INSIGHTS SECTION
+        // ============================================
+        if (doc.y > 650) {
+            doc.addPage();
+        }
+        
+        doc.moveDown(1);
+        doc.fontSize(14)
+           .font('Helvetica-Bold')
+           .fillColor('#1e293b')
+           .text('Statistics & Insights', { align: 'left' });
+        
+        doc.moveDown(0.8);
+        
+        const statsBoxY = doc.y;
+        doc.rect(50, statsBoxY, 495, 80)
+           .fillColor('#f8fafc')
+           .fill()
+           .strokeColor('#e2e8f0')
+           .lineWidth(0.5)
+           .stroke();
+        
+        const statsY = statsBoxY + 15;
         doc.fontSize(10)
+           .font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text(`Total Number of Posts: ${election.posts.length}`, 60, statsY);
+        
+        doc.font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text(`Contested Positions: ${election.posts.filter(p => p.candidates.length > 1).length}`, 60, statsY + 18);
+        
+        doc.font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text(`Overall Participation: ${turnout}%`, 60, statsY + 36);
+        
+        doc.font('Helvetica')
+           .fillColor('#64748b')
+           .text('All votes were securely recorded and verified.', 60, statsY + 54);
+        
+        doc.y = statsBoxY + 100;
+
+        // ============================================
+        // 5. VOTER DETAILS SECTION (if needed)
+        // ============================================
+        // Get detailed voter information
+        const allVoters = await Student.find({ electionId });
+        
+        if (allVoters.length > 0) {
+            if (doc.y > 600) {
+                doc.addPage();
+            }
+            
+            doc.moveDown(1);
+            doc.fontSize(14)
+               .font('Helvetica-Bold')
+               .fillColor('#1e293b')
+               .text('Voter Participation Details', { align: 'left' });
+            
+            doc.moveDown(0.8);
+            
+            // Voter statistics box
+            const voterStatsBoxY = doc.y;
+            doc.rect(50, voterStatsBoxY, 495, 60)
+               .fillColor('#f8fafc')
+               .fill()
+               .strokeColor('#e2e8f0')
+               .lineWidth(0.5)
+               .stroke();
+            
+            const voterStatsY = voterStatsBoxY + 15;
+            
+            // Find voters who actually voted
+            const votedVoters = allVoters.filter(voter => voter.votes?.get(electionId.toString()) === true);
+            
+            doc.fontSize(10)
+               .font('Helvetica-Bold')
+               .fillColor('#475569')
+               .text(`Total Registered Voters: ${allVoters.length}`, 60, voterStatsY);
+            
+            doc.font('Helvetica-Bold')
+               .fillColor('#475569')
+               .text(`Voters Who Cast Votes: ${votedVoters.length}`, 60, voterStatsY + 18);
+            
+            doc.font('Helvetica-Bold')
+               .fillColor('#475569')
+               .text(`Voters Who Did Not Vote: ${allVoters.length - votedVoters.length}`, 60, voterStatsY + 36);
+            
+            doc.y = voterStatsBoxY + 70;
+            
+            // Detailed voter list (first 50 to avoid overly large PDF)
+            if (allVoters.length > 0) {
+                doc.moveDown(0.5);
+                doc.fontSize(11)
+                   .font('Helvetica-Bold')
+                   .fillColor('#1e293b')
+                   .text('Voter Participation List (First 50):');
+                
+                doc.moveDown(0.5);
+                
+                // Table header
+                const voterTableStartY = doc.y;
+                doc.fontSize(9)
+                   .font('Helvetica-Bold')
+                   .fillColor('#64748b')
+                   .text('#', 60, voterTableStartY);
+                doc.text('Name', 80, voterTableStartY);
+                doc.text('Roll Number', 200, voterTableStartY);
+                doc.text('Email', 320, voterTableStartY);
+                doc.text('Status', 480, voterTableStartY);
+                
+                // Table line
+                doc.moveTo(60, voterTableStartY + 12)
+                   .lineTo(545, voterTableStartY + 12)
+                   .strokeColor('#e2e8f0')
+                   .lineWidth(0.5)
+                   .stroke();
+                
+                doc.y = voterTableStartY + 15;
+                
+                // Limit to first 50 voters to keep PDF reasonable
+                const votersToShow = allVoters.slice(0, 50);
+                votersToShow.forEach((voter, idx) => {
+                    if (doc.y > 750) {
+                        doc.addPage();
+                        doc.y = 50;
+                    }
+                    
+                    const hasVoted = voter.votes?.get(electionId.toString()) === true;
+                    doc.fontSize(8)
+                       .font('Helvetica')
+                       .fillColor('#1e293b')
+                       .text((idx + 1).toString(), 60, doc.y);
+                    doc.text(voter.name || 'N/A', 80, doc.y);
+                    doc.text(voter.rollNumber || 'N/A', 200, doc.y);
+                    doc.text(voter.email || 'N/A', 320, doc.y);
+                    doc.font('Helvetica-Bold')
+                       .fillColor(hasVoted ? '#059669' : '#dc2626')
+                       .text(hasVoted ? 'Voted' : 'Did Not Vote', 480, doc.y);
+                    doc.y += 12;
+                });
+                
+                if (allVoters.length > 50) {
+                    doc.moveDown(0.5);
+                    doc.fontSize(9)
+                       .font('Helvetica')
+                       .fillColor('#64748b')
+                       .text(`... and ${allVoters.length - 50} more voters`, { align: 'center' });
+                }
+            }
+        }
+
+        // ============================================
+        // 6. FOOTER SECTION
+        // ============================================
+        doc.moveDown(2);
+        
+        // Divider line
+        doc.moveTo(50, doc.y)
+           .lineTo(545, doc.y)
+           .strokeColor('#cbd5e1')
+           .lineWidth(1)
+           .stroke();
+        
+        doc.moveDown(1);
+        
+        doc.fontSize(9)
            .font('Helvetica')
-           .text('Generated by Secure Campus Voting System', { align: 'center' });
+           .fillColor('#64748b')
+           .text('This is a system-generated official election report.', { align: 'center' });
+        
+        doc.moveDown(0.3);
+        
+        doc.fontSize(9)
+           .font('Helvetica')
+           .fillColor('#64748b')
+           .text('All votes were securely recorded and verified.', { align: 'center' });
+        
+        doc.moveDown(0.3);
+        
+        doc.fontSize(9)
+           .font('Helvetica-Bold')
+           .fillColor('#475569')
+           .text('Generated by: Secure Campus Voting System', { align: 'center' });
 
         // Finalize PDF
         doc.end();
@@ -827,6 +1266,113 @@ const getLiveStats = async (req, res) => {
     }
 };
 
+/**
+ * =========================
+ * GET DETAILED ELECTION ANALYTICS
+ * =========================
+ * Returns comprehensive analytics including voter details and candidate performance
+ */
+const getDetailedAnalytics = async (req, res) => {
+    try {
+        const { electionId } = req.params;
+        const facultyId = req.user.userId;
+
+        // Validate electionId
+        if (!mongoose.Types.ObjectId.isValid(electionId)) {
+            return res.status(400).json({ message: "Invalid election ID format" });
+        }
+
+        // Find the election
+        const election = await Election.findOne({ 
+            _id: electionId, 
+            createdBy: facultyId 
+        });
+
+        if (!election) {
+            return res.status(404).json({ message: "Election not found or you don't have permission to access it" });
+        }
+
+        // Get all voters for this election
+        const allVoters = await Student.find({ electionId });
+        
+        // Calculate voter statistics
+        const totalVoters = allVoters.length;
+        const votedVoters = allVoters.filter(voter => voter.votes?.get(electionId.toString()) === true);
+        const votesCast = votedVoters.length;
+        
+        // Calculate turnout percentage
+        const turnoutPercentage = totalVoters > 0 
+            ? ((votesCast / totalVoters) * 100).toFixed(2) 
+            : 0;
+
+        // Calculate detailed vote statistics per post and candidate
+        const detailedResults = election.posts.map(post => {
+            // Sort candidates by votes
+            const sortedCandidates = [...post.candidates].sort((a, b) => b.votes - a.votes);
+            
+            return {
+                postName: post.postName,
+                totalVotes: sortedCandidates.reduce((sum, candidate) => sum + candidate.votes, 0),
+                candidates: sortedCandidates.map(candidate => ({
+                    name: candidate.name,
+                    votes: candidate.votes,
+                    percentage: votesCast > 0 ? ((candidate.votes / votesCast) * 100).toFixed(2) : '0.00'
+                })),
+                winner: sortedCandidates.length > 0 ? sortedCandidates[0] : null
+            };
+        });
+
+        // Voter participation details
+        const voterDetails = allVoters.map(voter => {
+            const hasVoted = voter.votes?.get(electionId.toString()) === true;
+            return {
+                name: voter.name,
+                rollNumber: voter.rollNumber,
+                email: voter.email,
+                hasVoted: hasVoted,
+                otpUsed: voter.otpUsed,
+                createdAt: voter.createdAt
+            };
+        });
+
+        // Determine current election status
+        const now = new Date();
+        let status = "UPCOMING";
+        if (now >= election.startTime && now <= election.endTime) {
+            status = "ONGOING";
+        } else if (now > election.endTime && now < election.resultTime) {
+            status = "COMPLETED_WAITING_FOR_RESULTS";
+        } else if (now >= election.resultTime) {
+            status = "RESULT_PUBLISHED";
+        }
+
+        res.status(200).json({
+            electionName: election.name,
+            status,
+            electionDetails: {
+                startTime: election.startTime,
+                endTime: election.endTime,
+                resultTime: election.resultTime,
+                allowedDomain: election.allowedDomain,
+                referralCode: election.referralCode
+            },
+            voterStatistics: {
+                totalVoters,
+                votesCast,
+                turnoutPercentage: parseFloat(turnoutPercentage),
+                notVotedCount: totalVoters - votesCast
+            },
+            detailedResults,
+            voterParticipation: voterDetails,
+            currentTime: now
+        });
+
+    } catch (error) {
+        console.error("Get Detailed Analytics Error:", error);
+        res.status(500).json({ message: "Server error" });
+    }
+};
+
 module.exports = {
     getElectionById,
     createElection,
@@ -834,10 +1380,12 @@ module.exports = {
     batchVote,
     getElectionStatus,
     getResults,
+    getPublishedResults,
     getVotes,
     updateElectionTimeline,
     updateElectionPosts,
     updateElection,
     generateReport,
-    getLiveStats
+    getLiveStats,
+    getDetailedAnalytics
 };

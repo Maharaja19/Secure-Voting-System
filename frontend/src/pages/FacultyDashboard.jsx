@@ -5,6 +5,7 @@ import CreateElectionForm from '../components/CreateElectionForm';
 import ElectionList from '../components/ElectionList';
 import UploadExcelForm from '../components/UploadExcelForm';
 import VoterManagement from '../components/VoterManagement';
+import ElectionReports from '../components/ElectionReports';
 import { LayoutDashboard, PlusCircle, Upload, BarChart2, Users } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import styles from '../styles/Dashboard.module.css';
@@ -93,19 +94,7 @@ const FacultyDashboard = () => {
                                 {activeTab === 'create' && <CreateElectionForm onSuccess={() => setActiveTab('overview')} />}
                                 {activeTab === 'upload' && <UploadExcelForm />}
                                 {activeTab === 'voters' && <VoterManagement />}
-                                {activeTab === 'results' && (
-                                    <div className="card">
-                                        <h2 style={{ fontWeight: 800, marginBottom: '1rem' }}>Election Intelligence</h2>
-                                        <p style={{ color: 'var(--text-secondary)' }}>Select an election from the dashboard to view detailed analytics and certified results.</p>
-                                        <button
-                                            className="btn btn-primary"
-                                            onClick={() => setActiveTab('overview')}
-                                            style={{ marginTop: '2rem' }}
-                                        >
-                                            Return to Overview
-                                        </button>
-                                    </div>
-                                )}
+                                {activeTab === 'results' && <ElectionReports />}
                             </motion.div>
                         </AnimatePresence>
                     </main>
