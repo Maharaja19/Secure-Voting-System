@@ -49,7 +49,7 @@ const StudentDashboard = () => {
 
     const fetchElectionStatus = async () => {
         try {
-            const { data } = await api.get(`/election/status/${user.electionId}`);
+            const { data } = await api.get(`/election/${user.electionId}`);
             setElection(data);
         } catch (error) {
             console.error("Failed to fetch status", error);
