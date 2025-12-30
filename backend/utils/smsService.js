@@ -9,8 +9,8 @@ You are eligible to vote in:
 ${electionDetails.name}
 
 Voting Window:
-Start: ${new Date(electionDetails.startTime).toLocaleString()}
-End: ${new Date(electionDetails.endTime).toLocaleString()}
+Start: ${new Date(electionDetails.startTime).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+End: ${new Date(electionDetails.endTime).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
 
 Your OTP: ${otp}
 (This OTP is valid for 5 minutes and single-use)

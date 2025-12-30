@@ -1,0 +1,34 @@
+/**
+ * Utility functions for time handling in Indian Standard Time (IST)
+ */
+
+/**
+ * Get current time in Indian Standard Time (IST)
+ * @returns {Date} Current time in IST
+ */
+const getISTNow = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+
+/**
+ * Format date in Indian Standard Time (IST)
+ * @param {Date|string} date - Date to format
+ * @param {Object} options - Formatting options
+ * @returns {string} Formatted date string in IST
+ */
+const formatISTDate = (date, options = {}) => {
+    const defaultOptions = {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+    };
+    
+    const mergedOptions = { ...defaultOptions, ...options };
+    return new Date(date).toLocaleString('en-IN', mergedOptions);
+};
+
+module.exports = {
+    getISTNow,
+    formatISTDate
+};

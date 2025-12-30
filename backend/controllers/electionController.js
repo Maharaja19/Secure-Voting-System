@@ -6,7 +6,7 @@ const mongoose = require("mongoose");
 const PDFDocument = require("pdfkit");
 const fs = require("fs");
 const path = require("path");
-const getISTNow = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+const { getISTNow } = require("../utils/timeUtils");
 
 const getElectionById = async (req, res) => {
     try {

@@ -5,6 +5,7 @@ const PDFDocument = require("pdfkit");
 const fs = require("fs");
 const path = require("path");
 const { sendElectionResultsEmail } = require("../utils/emailService");
+const { getISTNow } = require("../utils/timeUtils");
 
 /**
  * Auto-generate PDF report 5 minutes after resultTime
@@ -13,7 +14,7 @@ const scheduleReportGeneration = () => {
     // Check every minute for elections that need reports
     setInterval(async () => {
         try {
-            const now = new Date();
+            const now = getISTNow();
             const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
             
             // Find elections where:
@@ -111,12 +112,13 @@ const generateReportForElection = async (election) => {
         doc.fontSize(9)
            .font('Helvetica')
            .fillColor('#94a3b8')
-           .text(`Report Generated: ${new Date().toLocaleString('en-US', { 
+           .text(`Report Generated: ${new Date().toLocaleString('en-IN', { 
                year: 'numeric', 
                month: 'long', 
                day: 'numeric', 
                hour: '2-digit', 
-               minute: '2-digit' 
+               minute: '2-digit',
+               timeZone: 'Asia/Kolkata'
            })}`, { align: 'center' });
         
         doc.moveDown(2);
@@ -171,12 +173,13 @@ const generateReportForElection = async (election) => {
            .text('Start Time:', summaryLeft, summaryY);
         doc.font('Helvetica')
            .fillColor('#1e293b')
-           .text(new Date(election.startTime).toLocaleString('en-US', { 
+           .text(new Date(election.startTime).toLocaleString('en-IN', { 
                year: 'numeric', 
                month: 'short', 
                day: 'numeric', 
                hour: '2-digit', 
-               minute: '2-digit' 
+               minute: '2-digit',
+               timeZone: 'Asia/Kolkata'
            }), summaryRight, summaryY);
         summaryY += lineHeight;
         
@@ -185,12 +188,13 @@ const generateReportForElection = async (election) => {
            .text('End Time:', summaryLeft, summaryY);
         doc.font('Helvetica')
            .fillColor('#1e293b')
-           .text(new Date(election.endTime).toLocaleString('en-US', { 
+           .text(new Date(election.endTime).toLocaleString('en-IN', { 
                year: 'numeric', 
                month: 'short', 
                day: 'numeric', 
                hour: '2-digit', 
-               minute: '2-digit' 
+               minute: '2-digit',
+               timeZone: 'Asia/Kolkata'
            }), summaryRight, summaryY);
         summaryY += lineHeight;
         
@@ -199,12 +203,13 @@ const generateReportForElection = async (election) => {
            .text('Result Publication Time:', summaryLeft, summaryY);
         doc.font('Helvetica')
            .fillColor('#1e293b')
-           .text(new Date(election.resultTime).toLocaleString('en-US', { 
+           .text(new Date(election.resultTime).toLocaleString('en-IN', { 
                year: 'numeric', 
                month: 'short', 
                day: 'numeric', 
                hour: '2-digit', 
-               minute: '2-digit' 
+               minute: '2-digit',
+               timeZone: 'Asia/Kolkata'
            }), summaryRight, summaryY);
         summaryY += lineHeight;
         
@@ -521,7 +526,7 @@ const scheduleResultsEmails = () => {
     // Check every minute for elections that need result emails sent
     setInterval(async () => {
         try {
-            const now = new Date();
+            const now = getISTNow();
             
             // Find elections where:
             // 1. resultTime has passed (currentTime >= resultTime)

@@ -63,9 +63,9 @@ const sendRegistrationEmail = async (to, referralCode, studentName, electionDeta
                         
                         <div style="background-color: #f8fafc; padding: 20px; border-radius: 8px; border-left: 4px solid #2563eb; margin: 20px 0;">
                             <h3 style="margin-top: 0; color: #1e3a8a; font-size: 18px;">📅 Important Dates</h3>
-                            <p style="margin: 8px 0; color: #475569;"><strong>Voting Starts:</strong> ${new Date(electionDetails.startTime).toLocaleString()}</p>
-                            <p style="margin: 8px 0; color: #475569;"><strong>Voting Ends:</strong> ${new Date(electionDetails.endTime).toLocaleString()}</p>
-                            <p style="margin: 8px 0; color: #475569;"><strong>Results Published:</strong> ${new Date(electionDetails.resultTime).toLocaleString()}</p>
+                            <p style="margin: 8px 0; color: #475569;"><strong>Voting Starts:</strong> ${new Date(electionDetails.startTime).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
+                            <p style="margin: 8px 0; color: #475569;"><strong>Voting Ends:</strong> ${new Date(electionDetails.endTime).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
+                            <p style="margin: 8px 0; color: #475569;"><strong>Results Published:</strong> ${new Date(electionDetails.resultTime).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
                         </div>
                         
                         <div style="background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%); padding: 25px; border-radius: 8px; margin: 25px 0; text-align: center;">
@@ -275,16 +275,16 @@ const sendElectionResultsEmail = async (to, voterName, election, electionStats) 
             `;
         });
 
-        // Format dates for display
+        // Format dates for display in IST
         const formatDate = (date) => {
-            return new Date(date).toLocaleString('en-US', {
+            return new Date(date).toLocaleString('en-IN', {
                 weekday: 'long',
                 year: 'numeric',
                 month: 'long',
                 day: 'numeric',
                 hour: '2-digit',
                 minute: '2-digit',
-                timeZoneName: 'short'
+                timeZone: 'Asia/Kolkata'
             });
         };
 

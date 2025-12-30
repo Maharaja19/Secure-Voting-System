@@ -1,4 +1,5 @@
 const Election = require("../models/Election");
+const { getISTNow } = require("../utils/timeUtils");
 
 const votingTimeMiddleware = async (req, res, next) => {
     try {
@@ -14,7 +15,7 @@ const votingTimeMiddleware = async (req, res, next) => {
             return res.status(404).json({ message: "Election not found" });
         }
 
-        const now = new Date();
+        const now = getISTNow();
 
         if (now < election.startTime) {
             return res.status(403).json({ message: "Voting has not started" });
