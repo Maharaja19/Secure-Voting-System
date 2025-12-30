@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import PropTypes from 'prop-types';
 import api from '../services/api';
-import { CheckCircle, Clock, Calendar, Globe, Hash, ArrowRight, Activity, Layers, Edit3 } from 'lucide-react';
+import { CheckCircle, Clock, Calendar, Globe, Hash, ArrowRight, Activity, Layers, Edit3, Users } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, animate } from 'framer-motion';
@@ -71,31 +71,51 @@ StatsCard.propTypes = {
 const ElectionList = () => {
     const [editingElection, setEditingElection] = useState(null);
     const [elections, setElections] = useState([]);
+    const [electionStats, setElectionStats] = useState({});
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
 
     useEffect(() => {
-        fetchElections();
-        const interval = setInterval(fetchElections, 10000);
+        const fetchAllData = async () => {
+            try {
+                const { data } = await api.get('/election/votes');
+                setElections(data);
+                
+                // Fetch live stats for each election
+                const statsPromises = data.map(async (election) => {
+                    try {
+                        const statsResponse = await api.get(`/election/${election._id}/live-stats`);
+                        return { [election._id]: statsResponse.data };
+                    } catch (error) {
+                        console.error(`Failed to fetch live stats for election ${election._id}:`, error);
+                        return { [election._id]: null };
+                    }
+                });
+                
+                const statsResults = await Promise.all(statsPromises);
+                const allStats = {};
+                statsResults.forEach(stat => Object.assign(allStats, stat));
+                setElectionStats(allStats);
+                
+                setLoading(false);
+            } catch (error) {
+                console.error('Failed to fetch elections:', error);
+                console.error('Error details:', {
+                    message: error.message,
+                    response: error.response?.data,
+                    status: error.response?.status
+                });
+                toast.error(error.response?.data?.message || "Failed to load elections");
+                setLoading(false);
+            }
+        };
+        
+        fetchAllData();
+        const interval = setInterval(fetchAllData, 10000);
         return () => clearInterval(interval);
     }, []);
 
-    const fetchElections = async () => {
-        try {
-            const { data } = await api.get('/election/votes');
-            setElections(data);
-            setLoading(false);
-        } catch (error) {
-            console.error('Failed to fetch elections:', error);
-            console.error('Error details:', {
-                message: error.message,
-                response: error.response?.data,
-                status: error.response?.status
-            });
-            toast.error(error.response?.data?.message || "Failed to load elections");
-            setLoading(false);
-        }
-    };
+
 
     const getStatusBadge = (election) => {
         const now = new Date();
@@ -237,6 +257,16 @@ const ElectionList = () => {
                                         <span className={styles.detailLabel}>WINDOW</span>
                                         <span className={styles.detailValue}>{formatDate(election.startTime)} - {formatDate(election.endTime)}</span>
                                     </div>
+                                    {/* Live Stats */}
+                                    {electionStats[election._id] && (
+                                        <div className={styles.detailItem} style={{ marginTop: '0.5rem', paddingTop: '0.5rem', borderTop: '1px solid var(--border-light)' }}>
+                                            <Users size={14} color="var(--success)" />
+                                            <span className={styles.detailLabel}>VOTING STATS</span>
+                                            <span className={styles.detailValue} style={{ color: 'var(--success)', fontWeight: '600' }}>
+                                                {electionStats[election._id].votesCast}/{electionStats[election._id].totalVoters} ({electionStats[election._id].turnoutPercentage}%)
+                                            </span>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className={styles.actions}>

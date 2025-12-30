@@ -40,12 +40,17 @@ const castSampleVotes = async () => {
 
     // Define vote distribution
     // We'll have students vote for different candidates
+    // Use the actual posts from the election
+    const firstPost = election.posts[0].postName;
+    const secondPost = election.posts[1].postName;
+    const thirdPost = election.posts[2].postName;
+    
     const votesToCast = [
-      { studentId: students[0]._id, post: "President", candidate: "Muthu Pavithra" },
-      { studentId: students[1]._id, post: "President", candidate: "Muthu Pavithra" },
-      { studentId: students[2]._id, post: "President", candidate: "Maharaja" },
-      { studentId: students[3]._id, post: "President", candidate: "Muthu Pavithra" },
-      { studentId: students[4]._id, post: "President", candidate: "Maharaja" }
+      { studentId: students[0]._id, post: firstPost, candidate: election.posts[0].candidates[0].name },
+      { studentId: students[1]._id, post: firstPost, candidate: election.posts[0].candidates[0].name },
+      { studentId: students[2]._id, post: secondPost, candidate: election.posts[1].candidates[0].name },
+      { studentId: students[3]._id, post: secondPost, candidate: election.posts[1].candidates[1].name },
+      { studentId: students[4]._id, post: thirdPost, candidate: election.posts[2].candidates[1].name }
     ];
 
     let voteCount = 0;
@@ -53,10 +58,10 @@ const castSampleVotes = async () => {
     for (const voteData of votesToCast) {
       const { studentId, post, candidate } = voteData;
 
-      // Check if student has already voted
+      // Check if student has already voted for this post
       const student = await Student.findById(studentId);
-      if (student.hasVoted) {
-        console.log(`Student ${student.name} has already voted`);
+      if (student.votes.get(post)) {
+        console.log(`Student ${student.name} has already voted for post: ${post}`);
         continue;
       }
 
@@ -108,9 +113,10 @@ const castSampleVotes = async () => {
         }
       );
 
-      // Mark student as having voted
-      student.hasVoted = true;
+      // Mark student as having voted for this post
+      student.votes.set(post, true);
       student.otpUsed = true;
+      student.markModified('votes');
       await student.save();
 
       console.log(`Vote cast by ${student.name} for ${candidate}`);

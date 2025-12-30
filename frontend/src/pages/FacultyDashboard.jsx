@@ -6,7 +6,8 @@ import ElectionList from '../components/ElectionList';
 import UploadExcelForm from '../components/UploadExcelForm';
 import VoterManagement from '../components/VoterManagement';
 import ElectionReports from '../components/ElectionReports';
-import { LayoutDashboard, PlusCircle, Upload, BarChart2, Users } from 'lucide-react';
+import LiveElectionStats from '../components/LiveElectionStats';
+import { LayoutDashboard, PlusCircle, Upload, BarChart2, Users, Activity } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import styles from '../styles/Dashboard.module.css';
 import debugAuth from '../utils/debugAuth';
@@ -53,6 +54,12 @@ const FacultyDashboard = () => {
                                 label="Live Overview"
                             />
                             <NavButton
+                                active={activeTab === 'live-stats'}
+                                onClick={() => setActiveTab('live-stats')}
+                                icon={<Activity size={20} />}
+                                label="Live Stats"
+                            />
+                            <NavButton
                                 active={activeTab === 'create'}
                                 onClick={() => setActiveTab('create')}
                                 icon={<PlusCircle size={20} />}
@@ -91,6 +98,7 @@ const FacultyDashboard = () => {
                                 transition={{ duration: 0.3 }}
                             >
                                 {activeTab === 'overview' && <ElectionList />}
+                                {activeTab === 'live-stats' && <LiveElectionStats />}
                                 {activeTab === 'create' && <CreateElectionForm onSuccess={() => setActiveTab('overview')} />}
                                 {activeTab === 'upload' && <UploadExcelForm />}
                                 {activeTab === 'voters' && <VoterManagement />}

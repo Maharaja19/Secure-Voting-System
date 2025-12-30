@@ -6,6 +6,7 @@ import { motion, AnimatePresence, animate } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import styles from '../styles/Election.module.css';
 import CountdownTimer from './CountdownTimer';
+import { useAuth } from '../context/AuthContext';
 
 const CountUp = ({ to }) => {
     const nodeRef = useRef();
@@ -32,6 +33,7 @@ const EnhancedElectionResults = ({ electionId }) => {
     const [loading, setLoading] = useState(true);
     const [electionStatus, setElectionStatus] = useState('LOADING'); // LOADING, UPCOMING, COUNTDOWN, PUBLISHED
     const [showConfetti, setShowConfetti] = useState(false);
+    const { role } = useAuth();
 
     // Ref for the confetti container or trigger
     const resultsRef = useRef(null);
@@ -75,7 +77,12 @@ const EnhancedElectionResults = ({ electionId }) => {
                     // Try authenticated endpoint first, fall back to public endpoint
                     let resultsResponse;
                     try {
-                        resultsResponse = await api.get(`/election/${electionId}/results`);
+                        // Try to get detailed analytics for faculty users to see voter participation
+                        if (role === 'faculty') {
+                            resultsResponse = await api.get(`/election/${electionId}/detailed-analytics`);
+                        } else {
+                            resultsResponse = await api.get(`/election/${electionId}/results`);
+                        }
                         console.log('Successfully fetched from authenticated endpoint');
                     } catch (authError) {
                         console.error('Authenticated request failed:', authError);
@@ -131,7 +138,12 @@ const EnhancedElectionResults = ({ electionId }) => {
                         // Try authenticated endpoint first, fall back to public endpoint
                         let resultsResponse;
                         try {
-                            resultsResponse = await api.get(`/election/${electionId}/results`);
+                            // Try to get detailed analytics for faculty users to see voter participation
+                            if (role === 'faculty') {
+                                resultsResponse = await api.get(`/election/${electionId}/detailed-analytics`);
+                            } else {
+                                resultsResponse = await api.get(`/election/${electionId}/results`);
+                            }
                         } catch (authError) {
                             console.error('Authenticated request failed in timer:', authError);
                             // If authenticated request fails, try the public endpoint
@@ -156,12 +168,20 @@ const EnhancedElectionResults = ({ electionId }) => {
                         setError('Failed to load results.');
                         console.error('Error fetching results after timer:', err);
                     }
+                } else if (electionStatus === 'PUBLISHED' && role === 'faculty') {
+                    // For published results, continue polling for detailed analytics updates
+                    try {
+                        const resultsResponse = await api.get(`/election/${electionId}/detailed-analytics`);
+                        setData(resultsResponse.data);
+                    } catch (err) {
+                        console.error('Error refreshing detailed analytics:', err);
+                    }
                 }
             }
-        }, 1000);
+        }, 10000); // Poll every 10 seconds for updates when results are published
 
         return () => clearInterval(timer);
-    }, [electionId, electionDetails]);
+    }, [electionId, electionDetails, electionStatus]);
 
     const triggerConfetti = () => {
         if (!showConfetti) {
@@ -397,6 +417,11 @@ const EnhancedElectionResults = ({ electionId }) => {
 
     // Show actual results
     if (electionStatus === 'PUBLISHED' && data) {
+        // Handle both regular results and detailed analytics
+        const postsData = data.posts || data.detailedResults;
+        const electionName = data.election || data.electionName;
+        const voterStats = data.voterStatistics;
+        
         return (
             <motion.div
                 ref={resultsRef}
@@ -412,7 +437,7 @@ const EnhancedElectionResults = ({ electionId }) => {
                         transition={{ delay: 0.3 }}
                         className={styles.resultsTitle}
                     >
-                        {data.election}
+                        {electionName}
                     </motion.h2>
                     <motion.p
                         initial={{ opacity: 0 }}
@@ -424,11 +449,78 @@ const EnhancedElectionResults = ({ electionId }) => {
                     </motion.p>
                 </div>
 
+                {/* Voter Statistics for Faculty */}
+                {voterStats && (
+                    <div style={{
+                        marginBottom: '2rem',
+                        padding: '1.5rem',
+                        background: 'var(--background)',
+                        borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--border)'
+                    }}>
+                        <h3 style={{ marginBottom: '1rem', fontSize: '1.25rem', color: 'var(--text-main)' }}>Voter Participation</h3>
+                        <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                            gap: '1rem'
+                        }}>
+                            <div style={{
+                                padding: '1rem',
+                                background: 'var(--card-bg)',
+                                borderRadius: 'var(--radius-sm)',
+                                textAlign: 'center'
+                            }}>
+                                <div style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--primary)' }}>
+                                    {voterStats.totalVoters}
+                                </div>
+                                <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Total Voters</div>
+                            </div>
+                            <div style={{
+                                padding: '1rem',
+                                background: 'var(--card-bg)',
+                                borderRadius: 'var(--radius-sm)',
+                                textAlign: 'center'
+                            }}>
+                                <div style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--success)' }}>
+                                    {voterStats.votesCast}
+                                </div>
+                                <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Votes Cast</div>
+                            </div>
+                            <div style={{
+                                padding: '1rem',
+                                background: 'var(--card-bg)',
+                                borderRadius: 'var(--radius-sm)',
+                                textAlign: 'center'
+                            }}>
+                                <div style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--info)' }}>
+                                    {voterStats.turnoutPercentage}%
+                                </div>
+                                <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Turnout Rate</div>
+                            </div>
+                            <div style={{
+                                padding: '1rem',
+                                background: 'var(--card-bg)',
+                                borderRadius: 'var(--radius-sm)',
+                                textAlign: 'center'
+                            }}>
+                                <div style={{ fontSize: '1.5rem', fontWeight: '700', color: 'var(--warning)' }}>
+                                    {voterStats.notVotedCount}
+                                </div>
+                                <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Did Not Vote</div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 <div className={styles.postsResults}>
-                    {data.posts.map((post, postIndex) => {
-                        const maxVotes = Math.max(...post.candidates.map(c => c.votes));
-                        const totalVotes = post.candidates.reduce((sum, c) => sum + c.votes, 0);
-                        const winner = post.candidates.find(c => c.votes === maxVotes && maxVotes > 0);
+                    {postsData && postsData.map((post, postIndex) => {
+                        // Handle different data structures
+                        const candidates = post.candidates || post;
+                        const postName = post.postName || (postIndex === 0 ? 'Results' : `Post ${postIndex + 1}`);
+                        
+                        const maxVotes = Math.max(...candidates.map(c => c.votes || c.votes || 0));
+                        const totalVotes = candidates.reduce((sum, c) => sum + (c.votes || 0), 0);
+                        const winner = candidates.find(c => (c.votes || 0) === maxVotes && maxVotes > 0);
 
                         return (
                             <motion.div
@@ -439,7 +531,7 @@ const EnhancedElectionResults = ({ electionId }) => {
                                 className={styles.postResults}
                             >
                                 <div className={styles.postHeader}>
-                                    <h3 className={styles.postTitle}>{post.postName}</h3>
+                                    <h3 className={styles.postTitle}>{postName}</h3>
                                     <AnimatePresence>
                                         {winner && (
                                             <motion.div
@@ -454,15 +546,15 @@ const EnhancedElectionResults = ({ electionId }) => {
                                 </div>
 
                                 <div className={styles.candidatesList}>
-                                    {post.candidates
-                                        .sort((a, b) => b.votes - a.votes)
+                                    {candidates
+                                        .sort((a, b) => (b.votes || 0) - (a.votes || 0))
                                         .map((candidate, idx) => {
-                                            const isWinner = candidate.votes === maxVotes && maxVotes > 0;
-                                            const percentage = totalVotes > 0 ? ((candidate.votes / totalVotes) * 100).toFixed(1) : 0;
+                                            const isWinner = (candidate.votes || 0) === maxVotes && maxVotes > 0;
+                                            const percentage = totalVotes > 0 ? ((candidate.votes || 0) / totalVotes * 100).toFixed(1) : 0;
 
                                             return (
                                                 <motion.div
-                                                    key={candidate._id}
+                                                    key={candidate._id || idx}
                                                     layout
                                                     initial={{ opacity: 0, y: 10 }}
                                                     animate={{ opacity: 1, y: 0 }}
@@ -486,7 +578,7 @@ const EnhancedElectionResults = ({ electionId }) => {
                                                         </div>
                                                         <div className={styles.candidateVotes}>
                                                             <span className={styles.voteCount}>
-                                                                <CountUp to={candidate.votes} />
+                                                                <CountUp to={candidate.votes || 0} />
                                                             </span>
                                                             <span className={styles.votePercentage}>{percentage}%</span>
                                                         </div>

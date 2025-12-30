@@ -79,6 +79,15 @@ const createElection = async (req, res) => {
 // Single vote endpoint (kept for backward compatibility)
 const vote = async (req, res) => {
     try {
+        const { electionId, post, candidate } = req.body;
+        const studentId = req.user.userId;
+
+        // Get election first to check timing
+        const election = await Election.findById(electionId);
+        if (!election) {
+            return res.status(404).json({ message: "Election not found" });
+        }
+
         const now = getISTNow();
 
         if (now < election.startTime) {
@@ -88,9 +97,6 @@ const vote = async (req, res) => {
         if (now > election.endTime) {
             return res.status(403).json({ message: "Election has ended" });
         }
-
-        const { electionId, post, candidate } = req.body;
-        const studentId = req.user.userId;
 
         // Debug logging for student lookup
         console.log("Student lookup - Searching for student:", {
@@ -113,17 +119,7 @@ const vote = async (req, res) => {
             return res.status(403).json({ message: `You have already voted for the post: ${post}` });
         }
 
-        // Debug logging for election lookup
-        console.log("Election lookup - Searching for election:", {
-            electionId: electionId
-        });
-        
-        const election = await Election.findById(electionId);
-        if (!election) {
-            return res.status(404).json({ message: "Election not found" });
-        }
-        
-        console.log("Election lookup - Found election:", {
+        console.log("Election lookup - Using previously fetched election:", {
             electionId: election._id,
             electionName: election.name,
             posts: election.posts.map(p => ({
@@ -210,6 +206,15 @@ const vote = async (req, res) => {
  */
 const batchVote = async (req, res) => {
     try {
+        const { electionId, votes } = req.body; // votes is an array of { post, candidate }
+        const studentId = req.user.userId;
+
+        // Get election first to check timing
+        const election = await Election.findById(electionId);
+        if (!election) {
+            return res.status(404).json({ message: "Election not found" });
+        }
+
         const now = getISTNow();
 
         if (now < election.startTime) {
@@ -219,9 +224,6 @@ const batchVote = async (req, res) => {
         if (now > election.endTime) {
             return res.status(403).json({ message: "Election has ended" });
         }
-
-        const { electionId, votes } = req.body; // votes is an array of { post, candidate }
-        const studentId = req.user.userId;
 
         // Validate input
         if (!Array.isArray(votes) || votes.length === 0) {
@@ -234,11 +236,8 @@ const batchVote = async (req, res) => {
             return res.status(404).json({ message: "Student not found" });
         }
 
-        // Get election
-        const election = await Election.findById(electionId);
-        if (!election) {
-            return res.status(404).json({ message: "Election not found" });
-        }
+        // Election already fetched above for timing check
+        // Using the existing election variable
 
         // Check if student has already voted in this election
         if (student.votes.get(electionId.toString()) === true) {
@@ -404,7 +403,7 @@ const getResults = async (req, res) => {
 
         // Authorization check: Ensure results are published
         // Once results are published, they remain accessible forever until election is deleted
-        const now = new Date();
+        const now = getISTNow();
         if (now < election.resultTime) {
             return res.status(403).json({ message: "Results are not published yet" });
         }
@@ -437,7 +436,7 @@ const getPublishedResults = async (req, res) => {
         // SINGLE access rule: Only check resultTime
         // Allow access if current time >= resultTime
         // Once results are published, they remain accessible forever until election is deleted
-        const now = new Date();
+        const now = getISTNow();
         if (now < election.resultTime) {
             return res.status(403).json({ message: "Results are not published yet" });
         }
@@ -1249,7 +1248,7 @@ const getLiveStats = async (req, res) => {
             : 0;
 
         // Determine current election status
-        const now = new Date();
+        const now = getISTNow();
         let status = "UPCOMING";
         if (now >= election.startTime && now <= election.endTime) {
             status = "ONGOING";
@@ -1348,7 +1347,7 @@ const getDetailedAnalytics = async (req, res) => {
         });
 
         // Determine current election status
-        const now = new Date();
+        const now = getISTNow();
         let status = "UPCOMING";
         if (now >= election.startTime && now <= election.endTime) {
             status = "ONGOING";
