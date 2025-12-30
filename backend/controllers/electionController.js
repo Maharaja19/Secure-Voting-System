@@ -6,6 +6,7 @@ const mongoose = require("mongoose");
 const PDFDocument = require("pdfkit");
 const fs = require("fs");
 const path = require("path");
+const getISTNow = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000);
 
 const getElectionById = async (req, res) => {
     try {
@@ -78,6 +79,16 @@ const createElection = async (req, res) => {
 // Single vote endpoint (kept for backward compatibility)
 const vote = async (req, res) => {
     try {
+        const now = getISTNow();
+
+        if (now < election.startTime) {
+            return res.status(403).json({ message: "Election has not started yet" });
+        }
+
+        if (now > election.endTime) {
+            return res.status(403).json({ message: "Election has ended" });
+        }
+
         const { electionId, post, candidate } = req.body;
         const studentId = req.user.userId;
 
@@ -199,6 +210,16 @@ const vote = async (req, res) => {
  */
 const batchVote = async (req, res) => {
     try {
+        const now = getISTNow();
+
+        if (now < election.startTime) {
+            return res.status(403).json({ message: "Election has not started yet" });
+        }
+
+        if (now > election.endTime) {
+            return res.status(403).json({ message: "Election has ended" });
+        }
+
         const { electionId, votes } = req.body; // votes is an array of { post, candidate }
         const studentId = req.user.userId;
 
@@ -339,16 +360,7 @@ const getElectionStatus = async (req, res) => {
             return res.status(404).json({ message: "Election not found" });
         }
 
-        const now = new Date();
-        let status = "UPCOMING";
-
-        if (now >= election.startTime && now <= election.endTime) {
-            status = "ONGOING";
-        } else if (now > election.endTime && now < election.resultTime) {
-            status = "COMPLETED_WAITING_FOR_RESULTS";
-        } else if (now >= election.resultTime) {
-            status = "RESULT_PUBLISHED";
-        }
+        const status = "TIME_CONTROLLED";
 
         const safePosts = election.posts.map(p => ({
             postName: p.postName,

@@ -10,6 +10,11 @@ import confetti from 'canvas-confetti';
 import styles from '../styles/StudentDashboard.module.css';
 import CountdownTimer from '../components/CountdownTimer';
 
+const toIST = (date) => {
+  const d = new Date(date?.$date || date);
+  return new Date(d.getTime() + 5.5 * 60 * 60 * 1000);
+};
+
 const StudentDashboard = () => {
     const { user, logout } = useAuth();
     const [election, setElection] = useState(null);
@@ -24,12 +29,11 @@ const StudentDashboard = () => {
     const alreadyVoted = user?.alreadyVoted || user?.allowViewOnly || false;
     const navigate = useNavigate();
 
-    const getElectionStatus = (electionData) => {
-        if (!electionData) return 'UNKNOWN';
-        const now = new Date();
-        const start = new Date(electionData.startTime);
-        const end = new Date(electionData.endTime);
-        const result = new Date(electionData.resultTime);
+    const getElectionStatus = (election) => {
+        const now = toIST(new Date());
+        const start = toIST(election.startTime);
+        const end = toIST(election.endTime);
+        const result = toIST(election.resultTime);
 
         if (now < start) return 'UPCOMING';
         if (now >= start && now <= end) return 'LIVE';
