@@ -62,6 +62,11 @@ const ElectionSchema = new mongoose.Schema({
     resultsEmailSent: {
         type: Boolean,
         default: false
+    },
+    status: {
+        type: String,
+        enum: ['UPCOMING', 'LIVE', 'COMPLETED', 'RESULT_PUBLISHED'],
+        default: 'UPCOMING'
     }
 }, { timestamps: true });
 

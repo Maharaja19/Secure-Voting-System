@@ -160,35 +160,57 @@ const vote = async (req, res) => {
             });
         }
 
-        await Vote.create({
-            studentId,
-            electionId,
-            post,
-            candidate,
-            timestamp: new Date()
-        });
+        // Use transaction for atomic operations
+        const session = await mongoose.startSession();
+        
+        try {
+            await session.withTransaction(async () => {
+                // Create vote record in the votes collection
+                await Vote.create([{
+                    studentId,
+                    electionId,
+                    post,
+                    candidate,
+                    timestamp: new Date()
+                }], { session });
 
-        await Election.updateOne(
-            {
-                _id: electionId,
-                "posts.postName": post,
-                "posts.candidates.name": candidate
-            },
-            {
-                $inc: { "posts.$[p].candidates.$[c].votes": 1 }
-            },
-            {
-                arrayFilters: [
-                    { "p.postName": post },
-                    { "c.name": candidate }
-                ]
-            }
-        );
+                // Update election counts
+                await Election.updateOne(
+                    {
+                        _id: electionId,
+                        "posts.postName": post,
+                        "posts.candidates.name": candidate
+                    },
+                    {
+                        $inc: { "posts.$[p].candidates.$[c].votes": 1 }
+                    },
+                    {
+                        arrayFilters: [
+                            { "p.postName": post },
+                            { "c.name": candidate }
+                        ]
+                    },
+                    { session }
+                );
 
-        // Mark this post as voted for this student
-        student.votes.set(post, true);
-        // Only clear OTP after all votes are cast (handled in batch vote)
-        await student.save();
+                // Mark this post as voted for this student
+                student.votes.set(post, true);
+                
+                // Mark OTP as used to prevent reuse after first vote
+                student.otpUsed = true;
+                student.plainOtp = null;
+                
+                // Mark votes map as modified to ensure it's saved properly
+                student.markModified('votes');
+                await student.save({ session });
+            });
+        } catch (transactionError) {
+            console.error("Transaction failed for single voting:", transactionError);
+            session.endSession();
+            return res.status(500).json({ message: "Transaction failed during voting" });
+        }
+        
+        session.endSession();
 
         res.status(200).json({ message: "Vote cast successfully" });
 
@@ -244,83 +266,118 @@ const batchVote = async (req, res) => {
             return res.status(403).json({ message: "You have already voted in this election" });
         }
 
-        // Process each vote
-        const results = [];
-        const errors = [];
+        // Use transaction for atomic operations
+        const session = await mongoose.startSession();
+        let transactionSuccess = false;
         
-        for (const vote of votes) {
-            const { post, candidate } = vote;
-            
-            try {
-                // Check if student has already voted for this post
-                if (student.votes.get(post)) {
-                    errors.push(`Already voted for post: ${post}`);
-                    continue;
-                }
-
-                // Validate post exists
-                const postObj = election.posts.find(p => p.postName === post);
-                if (!postObj) {
-                    errors.push(`Invalid post: ${post}`);
-                    continue;
-                }
-
-                // Validate candidate exists
-                const candidateObj = postObj.candidates.find(c => c.name === candidate);
-                if (!candidateObj) {
-                    errors.push(`Invalid candidate: ${candidate} for post: ${post}`);
-                    continue;
-                }
-
-                // Create vote record
-                await Vote.create({
-                    studentId,
-                    electionId,
-                    post,
-                    candidate,
-                    timestamp: new Date()
-                });
-
-                // Update election counts
-                await Election.updateOne(
-                    {
-                        _id: electionId,
-                        "posts.postName": post,
-                        "posts.candidates.name": candidate
-                    },
-                    {
-                        $inc: { "posts.$[p].candidates.$[c].votes": 1 }
-                    },
-                    {
-                        arrayFilters: [
-                            { "p.postName": post },
-                            { "c.name": candidate }
-                        ]
-                    }
-                );
-
-                // Mark this post as voted in the votes Map
-                student.votes.set(post, true);
-                results.push({ post, candidate, status: "success" });
+        try {
+            await session.withTransaction(async () => {
+                // Process each vote
+                const results = [];
+                const errors = [];
                 
-            } catch (voteError) {
-                console.error(`Error processing vote for post ${post}:`, voteError);
-                errors.push(`Failed to vote for post ${post}: ${voteError.message}`);
-            }
-        }
+                for (const vote of votes) {
+                    const { post, candidate } = vote;
+                    
+                    try {
+                        // Check if student has already voted for this post
+                        if (student.votes.get(post)) {
+                            errors.push(`Already voted for post: ${post}`);
+                            continue;
+                        }
 
-        // Set election-level vote status ONLY after successful votes
-        if (results.length > 0) {
-            // Mark that student has voted in THIS election
-            student.votes.set(electionId.toString(), true);
-            // Clear OTP to prevent reuse
-            student.otpUsed = true;
-            student.plainOtp = null;
+                        // Validate post exists
+                        const postObj = election.posts.find(p => p.postName === post);
+                        if (!postObj) {
+                            errors.push(`Invalid post: ${post}`);
+                            continue;
+                        }
+
+                        // Validate candidate exists
+                        const candidateObj = postObj.candidates.find(c => c.name === candidate);
+                        if (!candidateObj) {
+                            errors.push(`Invalid candidate: ${candidate} for post: ${post}`);
+                            continue;
+                        }
+
+                        // Create vote record in the votes collection
+                        await Vote.create([{
+                            studentId,
+                            electionId,
+                            post,
+                            candidate,
+                            timestamp: new Date()
+                        }], { session });
+
+                        // Update election counts
+                        await Election.updateOne(
+                            {
+                                _id: electionId,
+                                "posts.postName": post,
+                                "posts.candidates.name": candidate
+                            },
+                            {
+                                $inc: { "posts.$[p].candidates.$[c].votes": 1 }
+                            },
+                            {
+                                arrayFilters: [
+                                    { "p.postName": post },
+                                    { "c.name": candidate }
+                                ]
+                            },
+                            { session }
+                        );
+
+                        // Mark this post as voted in the votes Map
+                        student.votes.set(post, true);
+                        results.push({ post, candidate, status: "success" });
+                        
+                    } catch (voteError) {
+                        console.error(`Error processing vote for post ${post}:`, voteError);
+                        errors.push(`Failed to vote for post ${post}: ${voteError.message}`);
+                    }
+                }
+
+                // Set election-level vote status ONLY after successful votes
+                if (results.length > 0) {
+                    // Mark that student has voted in THIS election
+                    student.votes.set(electionId.toString(), true);
+                    // Mark OTP as used to prevent reuse
+                    student.otpUsed = true;
+                    student.plainOtp = null;
+                    
+                    // Mark votes map as modified to ensure it's saved properly
+                    student.markModified('votes');
+                    await student.save({ session });
+                }
+                
+                // If all votes failed, throw an error to rollback the transaction
+                if (results.length === 0 && errors.length > 0) {
+                    throw new Error(`All votes failed: ${errors.join(', ')}`);
+                }
+                
+                // Set the results and errors for response
+                req.voteResults = { results, errors };
+                transactionSuccess = true;
+            });
+        } catch (transactionError) {
+            console.error("Transaction failed for batch voting:", transactionError);
+            session.endSession();
+            
+            // Check if it's the error we threw for all votes failing
+            if (transactionError.message.includes("All votes failed")) {
+                return res.status(400).json({ 
+                    message: "All votes failed",
+                    errors: req.voteResults ? req.voteResults.errors : [transactionError.message]
+                });
+            }
+            
+            return res.status(500).json({ message: "Transaction failed during voting" });
         }
         
-        // Mark votes map as modified to ensure it's saved properly
-        student.markModified('votes');
-        await student.save();
+        session.endSession();
+        
+        const { results, errors } = req.voteResults || { results: [], errors: [] };
 
         // Return results
         if (results.length === 0 && errors.length > 0) {
@@ -359,7 +416,18 @@ const getElectionStatus = async (req, res) => {
             return res.status(404).json({ message: "Election not found" });
         }
 
-        const status = "TIME_CONTROLLED";
+        // Determine current election status based on time and status field
+        const now = getISTNow();
+        let status = election.status; // Use the stored status
+        
+        // Update status if needed based on time
+        if (now >= election.startTime && now <= election.endTime && election.status === 'UPCOMING') {
+            status = 'LIVE';
+        } else if (now > election.endTime && now < election.resultTime && election.status !== 'COMPLETED') {
+            status = 'COMPLETED';
+        } else if (now >= election.resultTime && election.status !== 'RESULT_PUBLISHED') {
+            status = 'RESULT_PUBLISHED';
+        }
 
         const safePosts = election.posts.map(p => ({
             postName: p.postName,
@@ -401,11 +469,19 @@ const getResults = async (req, res) => {
             return res.status(404).json({ message: "Election not found" });
         }
 
-        // Authorization check: Ensure results are published
-        // Once results are published, they remain accessible forever until election is deleted
-        const now = getISTNow();
-        if (now < election.resultTime) {
-            return res.status(403).json({ message: "Results are not published yet" });
+        // Authorization check: Ensure election status is RESULT_PUBLISHED
+        // This ensures results are only accessible after proper completion
+        if (election.status !== 'RESULT_PUBLISHED') {
+            const now = getISTNow();
+            if (now < election.resultTime) {
+                return res.status(403).json({ message: "Results are not published yet" });
+            }
+            
+            // If resultTime has passed but status is not RESULT_PUBLISHED, update it
+            if (now >= election.resultTime && election.status !== 'RESULT_PUBLISHED') {
+                election.status = 'RESULT_PUBLISHED';
+                await election.save();
+            }
         }
 
         // Results are published, so return them with safe data handling
@@ -433,12 +509,19 @@ const getPublishedResults = async (req, res) => {
             return res.status(404).json({ message: "Election not found" });
         }
 
-        // SINGLE access rule: Only check resultTime
-        // Allow access if current time >= resultTime
-        // Once results are published, they remain accessible forever until election is deleted
-        const now = getISTNow();
-        if (now < election.resultTime) {
-            return res.status(403).json({ message: "Results are not published yet" });
+        // Check if election status is RESULT_PUBLISHED
+        // This ensures results are only accessible after proper completion
+        if (election.status !== 'RESULT_PUBLISHED') {
+            const now = getISTNow();
+            if (now < election.resultTime) {
+                return res.status(403).json({ message: "Results are not published yet" });
+            }
+            
+            // If resultTime has passed but status is not RESULT_PUBLISHED, update it
+            if (now >= election.resultTime && election.status !== 'RESULT_PUBLISHED') {
+                election.status = 'RESULT_PUBLISHED';
+                await election.save();
+            }
         }
 
         // Results are published, so return them (no authentication required after publication)
@@ -1247,15 +1330,17 @@ const getLiveStats = async (req, res) => {
             ? ((votesCast / totalVoters) * 100).toFixed(2) 
             : 0;
 
-        // Determine current election status
+        // Determine current election status based on stored status field
+        let status = election.status;
+        
+        // Update status if needed based on time
         const now = getISTNow();
-        let status = "UPCOMING";
-        if (now >= election.startTime && now <= election.endTime) {
-            status = "ONGOING";
-        } else if (now > election.endTime && now < election.resultTime) {
-            status = "COMPLETED_WAITING_FOR_RESULTS";
-        } else if (now >= election.resultTime) {
-            status = "RESULT_PUBLISHED";
+        if (now >= election.startTime && now <= election.endTime && election.status === 'UPCOMING') {
+            status = 'LIVE';
+        } else if (now > election.endTime && now < election.resultTime && election.status !== 'COMPLETED') {
+            status = 'COMPLETED';
+        } else if (now >= election.resultTime && election.status !== 'RESULT_PUBLISHED') {
+            status = 'RESULT_PUBLISHED';
         }
 
         res.status(200).json({
@@ -1346,15 +1431,17 @@ const getDetailedAnalytics = async (req, res) => {
             };
         });
 
-        // Determine current election status
+        // Determine current election status based on stored status field
+        let status = election.status;
+        
+        // Update status if needed based on time
         const now = getISTNow();
-        let status = "UPCOMING";
-        if (now >= election.startTime && now <= election.endTime) {
-            status = "ONGOING";
-        } else if (now > election.endTime && now < election.resultTime) {
-            status = "COMPLETED_WAITING_FOR_RESULTS";
-        } else if (now >= election.resultTime) {
-            status = "RESULT_PUBLISHED";
+        if (now >= election.startTime && now <= election.endTime && election.status === 'UPCOMING') {
+            status = 'LIVE';
+        } else if (now > election.endTime && now < election.resultTime && election.status !== 'COMPLETED') {
+            status = 'COMPLETED';
+        } else if (now >= election.resultTime && election.status !== 'RESULT_PUBLISHED') {
+            status = 'RESULT_PUBLISHED';
         }
 
         res.status(200).json({

@@ -17,12 +17,26 @@ const votingTimeMiddleware = async (req, res, next) => {
 
         const now = getISTNow();
 
-        if (now < election.startTime) {
-            return res.status(403).json({ message: "Voting has not started" });
+        // Check if election is in the proper status for voting
+        if (election.status !== 'LIVE') {
+            if (now < election.startTime) {
+                return res.status(403).json({ message: "Voting has not started" });
+            }
+            
+            if (now > election.endTime) {
+                return res.status(403).json({ message: "Voting has ended" });
+            }
+            
+            // If election is not LIVE but times are valid, set status to LIVE
+            if (now >= election.startTime && now <= election.endTime) {
+                election.status = 'LIVE';
+                await election.save();
+            }
         }
-
-        if (now > election.endTime) {
-            return res.status(403).json({ message: "Voting has ended" });
+        
+        // Ensure voting is within valid time window
+        if (now < election.startTime || now > election.endTime) {
+            return res.status(403).json({ message: "Voting is not allowed at this time" });
         }
 
         next();

@@ -197,17 +197,38 @@ const sendOTPEmail = async (to, otp, studentName, electionName) => {
  * Send professional election results email to a voter
  * @param {string} to - Recipient email address
  * @param {string} voterName - Name of the voter
- * @param {object} election - Election object with results
+ * @param {object} election - Election object
  * @param {object} electionStats - Election statistics (totalVoters, totalVotes, turnoutPercentage)
  */
 const sendElectionResultsEmail = async (to, voterName, election, electionStats) => {
     try {
+        // Calculate accurate results directly from Vote collection as source of truth
+        const voteResults = await Vote.aggregate([
+            { $match: { electionId: election._id } },
+            { $group: { _id: { post: "$post", candidate: "$candidate" }, count: { $sum: 1 } } },
+            { $sort: { "_id.post": 1, count: -1 } }
+        ]);
+        
+        // Group vote results by post for easier processing
+        const voteResultsByPost = {};
+        voteResults.forEach(result => {
+            if (!voteResultsByPost[result._id.post]) {
+                voteResultsByPost[result._id.post] = [];
+            }
+            voteResultsByPost[result._id.post].push({
+                name: result._id.candidate,
+                votes: result.count
+            });
+        });
+        
         // Format results for each post
         let resultsHtml = '';
         
         election.posts.forEach((post) => {
+            const postVotes = voteResultsByPost[post.postName] || [];
+            
             // Sort candidates by votes (descending)
-            const sortedCandidates = [...post.candidates].sort((a, b) => b.votes - a.votes);
+            const sortedCandidates = [...postVotes].sort((a, b) => b.votes - a.votes);
             const winner = sortedCandidates.length > 0 && sortedCandidates[0].votes > 0 ? sortedCandidates[0] : null;
             const totalPostVotes = sortedCandidates.reduce((sum, candidate) => sum + candidate.votes, 0);
             
@@ -226,7 +247,7 @@ const sendElectionResultsEmail = async (to, voterName, election, electionStats) 
                             <div>
                                 <p style="margin: 0; color: #166534; font-weight: bold; font-size: 16px;">Winner</p>
                                 <p style="margin: 5px 0 0 0; color: #15803d; font-size: 20px; font-weight: bold;">${winner.name}</p>
-                                <p style="margin: 5px 0 0 0; color: #166534; font-size: 14px;">${winner.votes} ${winner.votes === 1 ? 'vote' : 'votes'}</p>
+                                <p style="margin: 5px 0 0 0; color: #16653d; font-size: 14px;">${winner.votes} ${winner.votes === 1 ? 'vote' : 'votes'}</p>
                             </div>
                         </div>
                     </div>

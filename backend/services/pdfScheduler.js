@@ -17,6 +17,9 @@ const scheduleReportGeneration = () => {
             const now = getISTNow();
             const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
             
+            // Update election statuses based on time
+            await updateElectionStatuses(now);
+            
             // Find elections where:
             // 1. resultTime was 5+ minutes ago
             // 2. Report not yet generated
@@ -35,6 +38,44 @@ const scheduleReportGeneration = () => {
 };
 
 /**
+ * Update election statuses based on current time
+ */
+const updateElectionStatuses = async (now) => {
+    try {
+        // Update elections that should be LIVE
+        await Election.updateMany(
+            {
+                status: 'UPCOMING',
+                startTime: { $lte: now },
+                endTime: { $gte: now }
+            },
+            { $set: { status: 'LIVE' } }
+        );
+        
+        // Update elections that have COMPLETED
+        await Election.updateMany(
+            {
+                status: { $in: ['UPCOMING', 'LIVE'] },
+                endTime: { $lte: now },
+                resultTime: { $gte: now }
+            },
+            { $set: { status: 'COMPLETED' } }
+        );
+        
+        // Update elections that have RESULT_PUBLISHED
+        await Election.updateMany(
+            {
+                status: { $in: ['UPCOMING', 'LIVE', 'COMPLETED'] },
+                resultTime: { $lte: now }
+            },
+            { $set: { status: 'RESULT_PUBLISHED' } }
+        );
+    } catch (error) {
+        console.error("Error updating election statuses:", error);
+    }
+};
+
+/**
  * Generate PDF report for a specific election
  */
 const generateReportForElection = async (election) => {
@@ -44,11 +85,34 @@ const generateReportForElection = async (election) => {
         // Get total voters count
         const totalVoters = await Student.countDocuments({ electionId: election._id });
         
-        // Get total votes cast using votes Map
-        const studentsWithVotes = await Student.find({ electionId: election._id });
-        const totalVotes = studentsWithVotes.filter(student => 
-            student.votes?.get(election._id.toString()) === true
-        ).length;
+        // Get total votes cast using Vote collection as source of truth
+        const totalVotes = await Vote.countDocuments({ electionId: election._id });
+        
+        // Calculate votes per candidate from Vote collection
+        const voteCounts = await Vote.aggregate([
+            { $match: { electionId: election._id } },
+            { $group: { _id: { post: "$post", candidate: "$candidate" }, count: { $sum: 1 } } }
+        ]);
+        
+        // Update election candidate counts based on Vote collection for accuracy
+        for (const voteCount of voteCounts) {
+            await Election.updateOne(
+                {
+                    _id: election._id,
+                    "posts.postName": voteCount._id.post,
+                    "posts.candidates.name": voteCount._id.candidate
+                },
+                {
+                    $set: { "posts.$[p].candidates.$[c].votes": voteCount.count }
+                },
+                {
+                    arrayFilters: [
+                        { "p.postName": voteCount._id.post },
+                        { "c.name": voteCount._id.candidate }
+                    ]
+                }
+            );
+        };
         
         // Ensure reports directory exists
         const reportsDir = path.join(__dirname, '../reports');
@@ -472,11 +536,15 @@ const sendResultsEmails = async (election) => {
         
         // Calculate election statistics
         const totalVoters = students.length;
-        // Count unique students who have voted (using Vote collection for accuracy)
+        
+        // Get total votes cast using Vote collection as source of truth
+        const totalVotes = await Vote.countDocuments({ electionId: election._id });
+        
+        // Calculate distinct voters from Vote collection
         const distinctVoters = await Vote.distinct('studentId', { electionId: election._id });
-        const totalVotes = distinctVoters.length;
+        
         const turnoutPercentage = totalVoters > 0 
-            ? ((totalVotes / totalVoters) * 100).toFixed(2) 
+            ? ((distinctVoters.length / totalVoters) * 100).toFixed(2) 
             : '0.00';
 
         const electionStats = {
@@ -531,9 +599,11 @@ const scheduleResultsEmails = () => {
             // Find elections where:
             // 1. resultTime has passed (currentTime >= resultTime)
             // 2. Results emails not yet sent
+            // 3. Election status is COMPLETED or RESULT_PUBLISHED
             const elections = await Election.find({
                 resultTime: { $lte: now },
-                resultsEmailSent: false
+                resultsEmailSent: false,
+                status: { $in: ['COMPLETED', 'RESULT_PUBLISHED'] }
             }).populate('createdBy', 'name');
             
             for (const election of elections) {
