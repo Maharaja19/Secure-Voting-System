@@ -53,14 +53,22 @@ const createElection = async (req, res) => {
         const domainPrefix = allowedDomain.split(".")[0].toUpperCase();
         const referralCode = generateReferralCode(domainPrefix);
 
+        const formattedPosts = posts.map(post => ({
+            postName: post.name,
+            candidates: post.candidates.map(candidate => ({
+                name: candidate,
+                votes: 0
+            }))
+        }));
+
         const election = await Election.create({
             name,
-            posts,
+            posts: formattedPosts,
             referralCode,
             allowedDomain,
-            startTime,
-            endTime,
-            resultTime,
+            startTime: new Date(startTime),
+            endTime: new Date(endTime),
+            resultTime: new Date(resultTime),
             createdBy
         });
 
@@ -103,9 +111,23 @@ const vote = async (req, res) => {
             studentId: studentId
         });
         
-        const student = await Student.findById(studentId);
+        // Get student - use the one from otpMiddleware if available
+        let student = req.student;
         if (!student) {
-            return res.status(404).json({ message: "Student not found" });
+            // Fallback to fetching from database if not attached by middleware
+            student = await Student.findById(studentId);
+            if (!student) {
+                return res.status(404).json({ message: "Student not found" });
+            }
+        }
+        
+        // Verify this student is for the correct election
+        if (student.electionId.toString() !== electionId.toString()) {
+            console.error("Election ID mismatch", {
+                requestElectionId: electionId,
+                studentElectionId: student.electionId
+            });
+            return res.status(403).json({ message: "Student not authorized for this election" });
         }
         
         console.log("Student lookup - Found student:", {
@@ -165,17 +187,21 @@ const vote = async (req, res) => {
         
         try {
             await session.withTransaction(async () => {
+                console.log(`Creating vote record for student ${studentId} in election ${electionId}, post: ${post}, candidate: ${candidate}`);
+                
                 // Create vote record in the votes collection
-                await Vote.create([{
+                const voteRecord = await Vote.create([{
                     studentId,
                     electionId,
                     post,
                     candidate,
                     timestamp: new Date()
                 }], { session });
+                
+                console.log(`Vote record created successfully: ${voteRecord[0]._id}`);
 
                 // Update election counts
-                await Election.updateOne(
+                const updateResult = await Election.updateOne(
                     {
                         _id: electionId,
                         "posts.postName": post,
@@ -192,6 +218,10 @@ const vote = async (req, res) => {
                     },
                     { session }
                 );
+                
+                console.log(`Election candidate vote count updated for ${post} - ${candidate}:`, updateResult);
+                
+                console.log(`Election update result:`, updateResult);
 
                 // Mark this post as voted for this student
                 student.votes.set(post, true);
@@ -202,12 +232,28 @@ const vote = async (req, res) => {
                 
                 // Mark votes map as modified to ensure it's saved properly
                 student.markModified('votes');
-                await student.save({ session });
+                
+                const studentSaveResult = await student.save({ session });
+                console.log(`Student record updated successfully, voted posts:`, Array.from(student.votes.keys()));
             });
+            
+            console.log('Transaction completed successfully');
         } catch (transactionError) {
             console.error("Transaction failed for single voting:", transactionError);
+            // Check if it's a duplicate key error
+            if (transactionError.code === 11000) {
+                console.error("Duplicate vote attempt detected");
+                session.endSession();
+                return res.status(400).json({ 
+                    message: "You have already voted for this post", 
+                    error: "Duplicate vote detected" 
+                });
+            }
             session.endSession();
-            return res.status(500).json({ message: "Transaction failed during voting" });
+            return res.status(500).json({ 
+                message: "Transaction failed during voting",
+                error: transactionError.message
+            });
         }
         
         session.endSession();
@@ -252,10 +298,23 @@ const batchVote = async (req, res) => {
             return res.status(400).json({ message: "At least one vote is required" });
         }
 
-        // Get student
-        const student = await Student.findById(studentId);
+        // Get student - use the one from otpMiddleware if available
+        let student = req.student;
         if (!student) {
-            return res.status(404).json({ message: "Student not found" });
+            // Fallback to fetching from database if not attached by middleware
+            student = await Student.findById(studentId);
+            if (!student) {
+                return res.status(404).json({ message: "Student not found" });
+            }
+        }
+        
+        // Verify this student is for the correct election
+        if (student.electionId.toString() !== electionId.toString()) {
+            console.error("Election ID mismatch", {
+                requestElectionId: electionId,
+                studentElectionId: student.electionId
+            });
+            return res.status(403).json({ message: "Student not authorized for this election" });
         }
 
         // Election already fetched above for timing check
@@ -301,16 +360,18 @@ const batchVote = async (req, res) => {
                         }
 
                         // Create vote record in the votes collection
-                        await Vote.create([{
+                        const voteRecord = await Vote.create([{
                             studentId,
                             electionId,
                             post,
                             candidate,
                             timestamp: new Date()
                         }], { session });
+                                        
+                        console.log(`Batch vote record created for student ${studentId}, post: ${post}, candidate: ${candidate}`);
 
                         // Update election counts
-                        await Election.updateOne(
+                        const updateResult = await Election.updateOne(
                             {
                                 _id: electionId,
                                 "posts.postName": post,
@@ -327,6 +388,8 @@ const batchVote = async (req, res) => {
                             },
                             { session }
                         );
+                        
+                        console.log(`Batch vote election candidate vote count updated for ${post} - ${candidate}:`, updateResult);
 
                         // Mark this post as voted in the votes Map
                         student.votes.set(post, true);
@@ -340,6 +403,8 @@ const batchVote = async (req, res) => {
 
                 // Set election-level vote status ONLY after successful votes
                 if (results.length > 0) {
+                    console.log(`Updating student record after ${results.length} successful votes`);
+                    
                     // Mark that student has voted in THIS election
                     student.votes.set(electionId.toString(), true);
                     // Mark OTP as used to prevent reuse
@@ -348,7 +413,9 @@ const batchVote = async (req, res) => {
                     
                     // Mark votes map as modified to ensure it's saved properly
                     student.markModified('votes');
-                    await student.save({ session });
+                    const studentSaveResult = await student.save({ session });
+                    
+                    console.log(`Student record updated successfully after batch vote, voted posts:`, Array.from(student.votes.keys()));
                 }
                 
                 // If all votes failed, throw an error to rollback the transaction
@@ -364,6 +431,15 @@ const batchVote = async (req, res) => {
             console.error("Transaction failed for batch voting:", transactionError);
             session.endSession();
             
+            // Check if it's a duplicate key error
+            if (transactionError.code === 11000) {
+                console.error("Duplicate vote attempt detected in batch voting");
+                return res.status(400).json({ 
+                    message: "Duplicate vote detected - you may have already voted for one of these posts", 
+                    error: "Duplicate vote detected" 
+                });
+            }
+            
             // Check if it's the error we threw for all votes failing
             if (transactionError.message.includes("All votes failed")) {
                 return res.status(400).json({ 
@@ -372,7 +448,10 @@ const batchVote = async (req, res) => {
                 });
             }
             
-            return res.status(500).json({ message: "Transaction failed during voting" });
+            return res.status(500).json({ 
+                message: "Transaction failed during voting",
+                error: transactionError.message
+            });
         }
         
         session.endSession();
@@ -420,13 +499,21 @@ const getElectionStatus = async (req, res) => {
         const now = getISTNow();
         let status = election.status; // Use the stored status
         
-        // Update status if needed based on time
-        if (now >= election.startTime && now <= election.endTime && election.status === 'UPCOMING') {
+        // Update status if needed based on time (regardless of current stored status)
+        if (now < election.startTime) {
+            status = 'UPCOMING';
+        } else if (now >= election.startTime && now <= election.endTime) {
             status = 'LIVE';
-        } else if (now > election.endTime && now < election.resultTime && election.status !== 'COMPLETED') {
+        } else if (now > election.endTime && now < election.resultTime) {
             status = 'COMPLETED';
-        } else if (now >= election.resultTime && election.status !== 'RESULT_PUBLISHED') {
+        } else if (now >= election.resultTime) {
             status = 'RESULT_PUBLISHED';
+        }
+        
+        // Update the stored status in database if it has changed
+        if (election.status !== status) {
+            election.status = status;
+            await election.save();
         }
 
         const safePosts = election.posts.map(p => ({
@@ -484,11 +571,46 @@ const getResults = async (req, res) => {
             }
         }
 
+        // Calculate accurate results from Vote collection as source of truth
+        const voteResults = await Vote.aggregate([
+            { $match: { electionId: new mongoose.Types.ObjectId(electionId) } },
+            { $group: { _id: { post: "$post", candidate: "$candidate" }, count: { $sum: 1 } } },
+            { $sort: { "_id.post": 1, count: -1 } }
+        ]);
+        
+        // Group vote results by post for easier processing
+        const voteResultsByPost = {};
+        voteResults.forEach(result => {
+            if (!voteResultsByPost[result._id.post]) {
+                voteResultsByPost[result._id.post] = [];
+            }
+            voteResultsByPost[result._id.post].push({
+                name: result._id.candidate,
+                votes: result.count
+            });
+        });
+
+        // Update election posts with accurate vote counts from Vote collection
+        const accuratePosts = election.posts.map(post => {
+            const postVotes = voteResultsByPost[post.postName] || [];
+            const updatedCandidates = post.candidates.map(candidate => {
+                const voteData = postVotes.find(v => v.name === candidate.name);
+                return {
+                    ...candidate,
+                    votes: voteData ? voteData.votes : 0
+                };
+            });
+            return {
+                ...post,
+                candidates: updatedCandidates
+            };
+        });
+
         // Results are published, so return them with safe data handling
         // Accessible to any authenticated user (faculty or student) after publication time
         res.status(200).json({
             election: election.name || "Unknown Election",
-            posts: Array.isArray(election.posts) ? election.posts : [],
+            posts: accuratePosts,
             reportPath: election.reportPath || null,
             reportGenerated: typeof election.reportGenerated === 'boolean' ? election.reportGenerated : false
         });
@@ -509,25 +631,72 @@ const getPublishedResults = async (req, res) => {
             return res.status(404).json({ message: "Election not found" });
         }
 
+        // Determine current election status based on time and update if needed
+        const now = getISTNow();
+        let status = election.status; // Use the stored status
+        
+        // Update status if needed based on time (regardless of current stored status)
+        if (now < election.startTime) {
+            status = 'UPCOMING';
+        } else if (now >= election.startTime && now <= election.endTime) {
+            status = 'LIVE';
+        } else if (now > election.endTime && now < election.resultTime) {
+            status = 'COMPLETED';
+        } else if (now >= election.resultTime) {
+            status = 'RESULT_PUBLISHED';
+        }
+        
+        // Update the stored status in database if it has changed
+        if (election.status !== status) {
+            election.status = status;
+            await election.save();
+        }
+        
         // Check if election status is RESULT_PUBLISHED
         // This ensures results are only accessible after proper completion
-        if (election.status !== 'RESULT_PUBLISHED') {
-            const now = getISTNow();
-            if (now < election.resultTime) {
-                return res.status(403).json({ message: "Results are not published yet" });
-            }
-            
-            // If resultTime has passed but status is not RESULT_PUBLISHED, update it
-            if (now >= election.resultTime && election.status !== 'RESULT_PUBLISHED') {
-                election.status = 'RESULT_PUBLISHED';
-                await election.save();
-            }
+        if (status !== 'RESULT_PUBLISHED') {
+            return res.status(403).json({ message: "Results are not published yet" });
         }
+
+        // Calculate accurate results from Vote collection as source of truth
+        const voteResults = await Vote.aggregate([
+            { $match: { electionId: new mongoose.Types.ObjectId(electionId) } },
+            { $group: { _id: { post: "$post", candidate: "$candidate" }, count: { $sum: 1 } } },
+            { $sort: { "_id.post": 1, count: -1 } }
+        ]);
+        
+        // Group vote results by post for easier processing
+        const voteResultsByPost = {};
+        voteResults.forEach(result => {
+            if (!voteResultsByPost[result._id.post]) {
+                voteResultsByPost[result._id.post] = [];
+            }
+            voteResultsByPost[result._id.post].push({
+                name: result._id.candidate,
+                votes: result.count
+            });
+        });
+
+        // Update election posts with accurate vote counts from Vote collection
+        const accuratePosts = election.posts.map(post => {
+            const postVotes = voteResultsByPost[post.postName] || [];
+            const updatedCandidates = post.candidates.map(candidate => {
+                const voteData = postVotes.find(v => v.name === candidate.name);
+                return {
+                    ...candidate,
+                    votes: voteData ? voteData.votes : 0
+                };
+            });
+            return {
+                ...post,
+                candidates: updatedCandidates
+            };
+        });
 
         // Results are published, so return them (no authentication required after publication)
         res.status(200).json({
             election: election.name,
-            posts: election.posts,
+            posts: accuratePosts,
             reportPath: election.reportPath,
             reportGenerated: election.reportGenerated
         });
@@ -1319,28 +1488,33 @@ const getLiveStats = async (req, res) => {
         // Get total registered voters
         const totalVoters = await Student.countDocuments({ electionId });
         
-        // Get total votes cast (students who have voted in THIS election)
-        const studentsWithVotes = await Student.find({ electionId });
-        const votesCast = studentsWithVotes.filter(student => 
-            student.votes?.get(electionId.toString()) === true
-        ).length;
+        // Get total votes cast from Vote collection as source of truth
+        const votesCast = await Vote.countDocuments({ electionId });
         
         // Calculate turnout percentage
         const turnoutPercentage = totalVoters > 0 
             ? ((votesCast / totalVoters) * 100).toFixed(2) 
             : 0;
 
-        // Determine current election status based on stored status field
-        let status = election.status;
-        
-        // Update status if needed based on time
+        // Determine current election status based on time and update if needed
         const now = getISTNow();
-        if (now >= election.startTime && now <= election.endTime && election.status === 'UPCOMING') {
+        let status = election.status; // Use the stored status
+        
+        // Update status if needed based on time (regardless of current stored status)
+        if (now < election.startTime) {
+            status = 'UPCOMING';
+        } else if (now >= election.startTime && now <= election.endTime) {
             status = 'LIVE';
-        } else if (now > election.endTime && now < election.resultTime && election.status !== 'COMPLETED') {
+        } else if (now > election.endTime && now < election.resultTime) {
             status = 'COMPLETED';
-        } else if (now >= election.resultTime && election.status !== 'RESULT_PUBLISHED') {
+        } else if (now >= election.resultTime) {
             status = 'RESULT_PUBLISHED';
+        }
+        
+        // Update the stored status in database if it has changed
+        if (election.status !== status) {
+            election.status = status;
+            await election.save();
         }
 
         res.status(200).json({
@@ -1393,18 +1567,47 @@ const getDetailedAnalytics = async (req, res) => {
         
         // Calculate voter statistics
         const totalVoters = allVoters.length;
-        const votedVoters = allVoters.filter(voter => voter.votes?.get(electionId.toString()) === true);
-        const votesCast = votedVoters.length;
+        // Get total votes cast from Vote collection as source of truth
+        const votesCast = await Vote.countDocuments({ electionId });
         
         // Calculate turnout percentage
         const turnoutPercentage = totalVoters > 0 
             ? ((votesCast / totalVoters) * 100).toFixed(2) 
             : 0;
 
+        // Calculate accurate results from Vote collection as source of truth
+        const voteResults = await Vote.aggregate([
+            { $match: { electionId: new mongoose.Types.ObjectId(electionId) } },
+            { $group: { _id: { post: "$post", candidate: "$candidate" }, count: { $sum: 1 } } },
+            { $sort: { "_id.post": 1, count: -1 } }
+        ]);
+        
+        // Group vote results by post for easier processing
+        const voteResultsByPost = {};
+        voteResults.forEach(result => {
+            if (!voteResultsByPost[result._id.post]) {
+                voteResultsByPost[result._id.post] = [];
+            }
+            voteResultsByPost[result._id.post].push({
+                name: result._id.candidate,
+                votes: result.count
+            });
+        });
+
         // Calculate detailed vote statistics per post and candidate
         const detailedResults = election.posts.map(post => {
+            const postVotes = voteResultsByPost[post.postName] || [];
+            const updatedCandidates = post.candidates.map(candidate => {
+                const voteData = postVotes.find(v => v.name === candidate.name);
+                const voteCount = voteData ? voteData.votes : 0;
+                return {
+                    name: candidate.name,
+                    votes: voteCount
+                };
+            });
+            
             // Sort candidates by votes
-            const sortedCandidates = [...post.candidates].sort((a, b) => b.votes - a.votes);
+            const sortedCandidates = [...updatedCandidates].sort((a, b) => b.votes - a.votes);
             
             return {
                 postName: post.postName,
@@ -1431,17 +1634,25 @@ const getDetailedAnalytics = async (req, res) => {
             };
         });
 
-        // Determine current election status based on stored status field
-        let status = election.status;
-        
-        // Update status if needed based on time
+        // Determine current election status based on time and update if needed
         const now = getISTNow();
-        if (now >= election.startTime && now <= election.endTime && election.status === 'UPCOMING') {
+        let status = election.status; // Use the stored status
+        
+        // Update status if needed based on time (regardless of current stored status)
+        if (now < election.startTime) {
+            status = 'UPCOMING';
+        } else if (now >= election.startTime && now <= election.endTime) {
             status = 'LIVE';
-        } else if (now > election.endTime && now < election.resultTime && election.status !== 'COMPLETED') {
+        } else if (now > election.endTime && now < election.resultTime) {
             status = 'COMPLETED';
-        } else if (now >= election.resultTime && election.status !== 'RESULT_PUBLISHED') {
+        } else if (now >= election.resultTime) {
             status = 'RESULT_PUBLISHED';
+        }
+        
+        // Update the stored status in database if it has changed
+        if (election.status !== status) {
+            election.status = status;
+            await election.save();
         }
 
         res.status(200).json({

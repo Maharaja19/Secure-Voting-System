@@ -6,7 +6,10 @@
  * Get current time in Indian Standard Time (IST)
  * @returns {Date} Current time in IST
  */
-const getISTNow = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+/**
+ * Backend must always use UTC for logic
+ */
+const getISTNow = () => new Date();
 
 /**
  * Format date in Indian Standard Time (IST)

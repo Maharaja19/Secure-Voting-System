@@ -44,18 +44,35 @@ const StudentDashboard = () => {
     useEffect(() => {
         if (user?.electionId) {
             fetchElectionStatus();
+            
+            // Set up interval to refresh election status every 30 seconds to keep time in sync
+            const interval = setInterval(() => {
+                fetchElectionStatus();
+            }, 30000); // 30 seconds
+            
+            // Cleanup interval on component unmount
+            return () => clearInterval(interval);
         }
     }, [user]);
 
     const fetchElectionStatus = async () => {
         try {
-            const { data } = await api.get(`/election/${user.electionId}`);
-            setElection(data);
+            // Use the status endpoint to get the most up-to-date election status
+            const { data } = await api.get(`/election/${user.electionId}/status`);
+            // Map the response to match the expected election structure
+            setElection({
+                ...data,
+                electionName: data.electionName,
+                posts: data.posts // This will contain posts without vote counts for security
+            });
         } catch (error) {
             console.error("Failed to fetch status", error);
             toast.error("Could not load election details");
         } finally {
-            setLoading(false);
+            // Only set loading to false on initial load, not on refreshes
+            if (loading) {
+                setLoading(false);
+            }
         }
     };
 
@@ -64,6 +81,23 @@ const StudentDashboard = () => {
         const selectedPosts = Object.keys(selectedVotes);
         if (selectedPosts.length === 0 || !otp) {
             toast.warning("Please select at least one candidate and enter OTP");
+            return;
+        }
+
+        // First, check the current election status in real-time before voting
+        try {
+            const statusResponse = await api.get(`/election/${user.electionId}/status`);
+            const currentStatus = statusResponse.data.status;
+            
+            if (currentStatus !== 'LIVE') {
+                toast.error(`Election status is ${currentStatus}, voting is not allowed. Please refresh the page to see the latest status.`);
+                setVoting(false);
+                return;
+            }
+        } catch (statusError) {
+            console.error('Failed to check election status:', statusError);
+            toast.error('Unable to verify election status. Please try again.');
+            setVoting(false);
             return;
         }
 

@@ -1,36 +1,42 @@
 const { verifyToken } = require("../config/jwt");
 
 const authMiddleware = (req, res, next) => {
-    // First check if user is authenticated via Passport session (Google OAuth)
-    if (req.user && req.isAuthenticated()) {
-        // User is authenticated via session, ensure consistent structure for downstream middleware
-        // Add userId field to match JWT structure
-        req.user.userId = req.user._id;
-        next();
-        return;
-    }
+  // 🔐 JWT FIRST (PRIMARY AUTH METHOD)
+  const authHeader = req.headers.authorization;
 
-    // If not authenticated via session, check for JWT token in header
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({ message: "No token, authorization denied" });
-    }
-
+  if (authHeader && authHeader.startsWith("Bearer ")) {
     try {
-        const token = authHeader.split(" ")[1];
-        const decoded = verifyToken(token);
+      const token = authHeader.split(" ")[1];
+      const decoded = verifyToken(token);
 
-        if (!decoded) {
-            return res.status(401).json({ message: "Token is not valid" });
-        }
+      if (!decoded) {
+        return res.status(401).json({ message: "Invalid token" });
+      }
 
-        req.user = decoded; // { userId, role }
-        next();
+      req.user = {
+        userId: decoded.userId,
+        role: decoded.role,
+        authType: "jwt"
+      };
+
+      return next();
     } catch (err) {
-        console.error("Auth Middleware Error:", err);
-        res.status(500).json({ message: "Server Error" });
+      console.error("JWT Auth Error:", err);
+      return res.status(401).json({ message: "Token verification failed" });
     }
+  }
+
+  // 🔐 SESSION AUTH (SECONDARY – Google OAuth only)
+  if (req.user && req.user._id) {
+    req.user = {
+      userId: req.user._id.toString(),
+      role: "faculty",
+      authType: "session"
+    };
+    return next();
+  }
+
+  return res.status(401).json({ message: "Unauthorized" });
 };
 
 module.exports = authMiddleware;

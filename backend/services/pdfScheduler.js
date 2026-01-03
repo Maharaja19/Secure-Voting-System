@@ -400,9 +400,9 @@ const generateReportForElection = async (election) => {
                     doc.fontSize(9)
                        .font('Helvetica')
                        .fillColor('#1e293b')
-                       .text(candidate.name, 60, doc.y);
-                    doc.text(candidate.votes.toString(), 450, doc.y);
-                    doc.y += 15;
+                       .text(candidate.name, 60, y, { width: 300, align: 'left' });
+                    doc.text(candidate.votes.toString(), 420, y, { width: 100, align: 'right' });
+                    y += 15;
                 });
                 
                 doc.moveDown(0.5);
