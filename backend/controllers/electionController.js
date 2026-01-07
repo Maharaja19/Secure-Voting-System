@@ -54,7 +54,7 @@ const createElection = async (req, res) => {
         const referralCode = generateReferralCode(domainPrefix);
 
         const formattedPosts = posts.map(post => ({
-            postName: post.name,
+            postName: post.postName || post.name,
             candidates: post.candidates.map(candidate => ({
                 name: candidate,
                 votes: 0
