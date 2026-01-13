@@ -3,6 +3,7 @@ const Student = require("../models/Student");
 const Election = require("../models/Election");
 const { sendOTPEmail } = require("../utils/emailService");
 const generateOtp = require("../utils/otpGenerator");
+const { encrypt, decrypt, encryptSensitiveFields } = require("../security/encryptionService");
 
 const studentLogin = async (req, res) => {
     const { email, referralCode } = req.body;

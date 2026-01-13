@@ -7,6 +7,8 @@ const PDFDocument = require("pdfkit");
 const fs = require("fs");
 const path = require("path");
 const { getISTNow } = require("../utils/timeUtils");
+const { logAuditEvent } = require("../services/auditService");
+const { emitVoteCast, emitBatchVoteCast } = require("../events/voteEvents");
 
 const getElectionById = async (req, res) => {
     try {
@@ -56,7 +58,7 @@ const createElection = async (req, res) => {
         const formattedPosts = posts.map(post => ({
             postName: post.postName || post.name,
             candidates: post.candidates.map(candidate => ({
-                name: candidate,
+                name: typeof candidate === "string" ? candidate : candidate.name,
                 votes: 0
             }))
         }));
@@ -71,6 +73,9 @@ const createElection = async (req, res) => {
             resultTime: new Date(resultTime),
             createdBy
         });
+        
+        // Log the election creation event for audit trail
+        logAuditEvent(createdBy, "faculty", "election_create", election._id, "Election", req);
 
         res.status(201).json({
             message: "Election created successfully",
@@ -257,6 +262,15 @@ const vote = async (req, res) => {
         }
         
         session.endSession();
+        
+        // Emit event for vote cast
+        emitVoteCast({
+            studentId,
+            electionId,
+            post,
+            candidate,
+            timestamp: new Date()
+        });
 
         res.status(200).json({ message: "Vote cast successfully" });
 
@@ -457,6 +471,16 @@ const batchVote = async (req, res) => {
         session.endSession();
         
         const { results, errors } = req.voteResults || { results: [], errors: [] };
+
+        // Emit event for batch vote cast
+        if (results.length > 0) {
+            emitBatchVoteCast({
+                studentId,
+                electionId,
+                votes,
+                timestamp: new Date()
+            });
+        }
 
         // Return results
         if (results.length === 0 && errors.length > 0) {
@@ -703,6 +727,122 @@ const getPublishedResults = async (req, res) => {
 
     } catch (error) {
         console.error("Get Published Results Error:", error);
+        res.status(500).json({ message: "Server error" });
+    }
+};
+
+// New function to get detailed election status with student voting status
+const getElectionStatusWithVotingStatus = async (req, res) => {
+    try {
+        const { electionId } = req.params;
+        const studentId = req.user.userId; // Get from authenticated user
+
+        // Get election and student
+        const [election, student] = await Promise.all([
+            Election.findById(electionId),
+            Student.findById(studentId)
+        ]);
+
+        if (!election) {
+            return res.status(404).json({ message: "Election not found" });
+        }
+
+        if (!student) {
+            return res.status(404).json({ message: "Student not found" });
+        }
+
+        // Verify student belongs to this election
+        if (student.electionId.toString() !== electionId) {
+            return res.status(403).json({ message: "Student not authorized for this election" });
+        }
+
+        // Determine current election status based on time and update if needed
+        const now = getISTNow();
+        let status = election.status; // Use the stored status
+        
+        // Update status if needed based on time (regardless of current stored status)
+        if (now < election.startTime) {
+            status = 'UPCOMING';
+        } else if (now >= election.startTime && now <= election.endTime) {
+            status = 'LIVE';
+        } else if (now > election.endTime && now < election.resultTime) {
+            status = 'COMPLETED';
+        } else if (now >= election.resultTime) {
+            status = 'RESULT_PUBLISHED';
+        }
+        
+        // Update the stored status in database if it has changed
+        if (election.status !== status) {
+            election.status = status;
+            await election.save();
+        }
+        
+        // Check if student has voted in this election
+        const hasVoted = Array.from(student.votes.values()).some(voted => voted === true);
+        
+        // Determine appropriate message based on election status and voting status
+        let message = "";
+        let canVote = false;
+        let timeRemaining = null;
+        
+        switch (status) {
+            case 'UPCOMING':
+                // Calculate time until election starts
+                const timeDiff = election.startTime - now;
+                const minutes = Math.floor(timeDiff / 60000);
+                const seconds = Math.floor((timeDiff % 60000) / 1000);
+                timeRemaining = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                message = `Election not yet started. Wait for ${timeRemaining}`;
+                break;
+            
+            case 'LIVE':
+                if (hasVoted) {
+                    message = "You have already voted";
+                } else {
+                    message = "Election is LIVE! Put your valid votes";
+                    canVote = true;
+                }
+                break;
+            
+            case 'COMPLETED':
+                if (hasVoted) {
+                    message = "Election completed. You have already voted";
+                } else {
+                    message = "Sorry, election completed. You are missing";
+                }
+                break;
+            
+            case 'RESULT_PUBLISHED':
+                message = "Result published already";
+                break;
+            
+            default:
+                message = "Unknown election status";
+        }
+        
+        const safePosts = election.posts.map(p => ({
+            postName: p.postName,
+            candidates: p.candidates.map(c => ({
+                name: c.name,
+                // Exclude votes
+            }))
+        }));
+
+        res.status(200).json({
+            electionName: election.name,
+            status,
+            message,
+            hasVoted,
+            canVote,
+            timeRemaining,
+            startTime: election.startTime,
+            endTime: election.endTime,
+            resultTime: election.resultTime,
+            posts: safePosts
+        });
+
+    } catch (error) {
+        console.error("Get Election Status With Voting Status Error:", error);
         res.status(500).json({ message: "Server error" });
     }
 };
@@ -1326,6 +1466,9 @@ const generateReport = async (req, res) => {
 
         // Finalize PDF
         doc.end();
+        
+        // Log the report generation event for audit trail
+        logAuditEvent(facultyId, "faculty", "report_download", electionId, "Election", req);
 
     } catch (error) {
         console.error("Generate Report Error:", error);
@@ -1696,5 +1839,6 @@ module.exports = {
     updateElection,
     generateReport,
     getLiveStats,
-    getDetailedAnalytics
+    getDetailedAnalytics,
+    getElectionStatusWithVotingStatus
 };

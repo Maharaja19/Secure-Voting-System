@@ -1,63 +1,60 @@
-const passport = require('passport');
-const Faculty = require('../models/Faculty');
+const passport = require("passport");
+const Faculty = require("../models/Faculty");
+const GoogleStrategy = require("passport-google-oauth20").Strategy;
 
-// Only configure Google OAuth if credentials are provided
-if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_CALLBACK_URL) {
-  const GoogleStrategy = require('passport-google-oauth20').Strategy;
-  
-  passport.use(new GoogleStrategy({
-      clientID: process.env.GOOGLE_CLIENT_ID,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-      callbackURL: process.env.GOOGLE_CALLBACK_URL
-    },
-    async (accessToken, refreshToken, profile, done) => {
-      try {
-        // Check if email is verified
-        if (!profile.emails || !profile.emails[0].verified) {
-          return done(null, false, { message: 'Email not verified' });
-        }
+if (
+  process.env.GOOGLE_CLIENT_ID &&
+  process.env.GOOGLE_CLIENT_SECRET &&
+  process.env.GOOGLE_CALLBACK_URL
+) {
+  passport.use(
+    new GoogleStrategy(
+      {
+        clientID: process.env.GOOGLE_CLIENT_ID,
+        clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+        callbackURL: process.env.GOOGLE_CALLBACK_URL
+      },
+      async (accessToken, refreshToken, profile, done) => {
+        try {
+          if (!profile.emails || !profile.emails.length) {
+            return done(null, false, { message: "No email found" });
+          }
 
-        const email = profile.emails[0].value;
-        
-        // Check if faculty already exists
-        let faculty = await Faculty.findOne({ email });
-        
-        if (faculty) {
-          // Faculty exists, return the faculty
+          const email = profile.emails[0].value;
+
+          let faculty = await Faculty.findOne({ email });
+
+          if (!faculty) {
+            faculty = await Faculty.create({
+              name: profile.displayName,
+              email,
+              role: "faculty",
+              authMethod: "google"
+            });
+          }
+
           return done(null, faculty);
-        } else {
-          // Faculty doesn't exist, create new faculty
-          const newFaculty = new Faculty({
-            name: profile.displayName,
-            email: email,
-            role: "faculty",
-            authMethod: "google"
-          });
-          
-          faculty = await newFaculty.save();
-          return done(null, faculty);
+        } catch (err) {
+          return done(err, null);
         }
-      } catch (error) {
-        return done(error, null);
       }
-    }
-  ));
+    )
+  );
 } else {
-  console.warn('Google OAuth credentials not found. Google login will be disabled.');
+  console.warn("Google OAuth credentials missing. Google login disabled.");
 }
 
-// Serialize user
-passport.serializeUser((faculty, done) => {
-  done(null, faculty.id);
+// Required for session-based passport
+passport.serializeUser((user, done) => {
+  done(null, user.id);
 });
 
-// Deserialize user
 passport.deserializeUser(async (id, done) => {
   try {
-    const faculty = await Faculty.findById(id);
-    done(null, faculty);
-  } catch (error) {
-    done(error, null);
+    const user = await Faculty.findById(id);
+    done(null, user);
+  } catch (err) {
+    done(err, null);
   }
 });
 

@@ -1,4 +1,7 @@
-const nodemailer = require('nodemailer');
+const Election = require("../models/Election");
+const Student = require("../models/Student");
+const Vote = require("../models/Vote");   // ✅ ADD THIS
+const nodemailer = require("nodemailer");
 
 // Create transporter using environment variables
 const transporter = nodemailer.createTransport({

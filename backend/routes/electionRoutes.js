@@ -13,7 +13,8 @@ const {
     updateElection,
     generateReport,
     getLiveStats,
-    getDetailedAnalytics
+    getDetailedAnalytics,
+    getElectionStatusWithVotingStatus
 } = require("../controllers/electionController");
 
 const authMiddleware = require("../middleware/authMiddleware");
@@ -70,6 +71,14 @@ router.get(
     authMiddleware,
     roleCheck(["student", "faculty"]),
     getElectionStatus
+);
+
+// Check election status with voting status for students
+router.get(
+    "/:electionId/status-with-voting",
+    authMiddleware,
+    roleCheck(["student"]),
+    getElectionStatusWithVotingStatus
 );
 
 // View results (after resultTime) - accessible to both faculty and students

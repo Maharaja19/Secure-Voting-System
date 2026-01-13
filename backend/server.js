@@ -1,15 +1,22 @@
 const express = require("express");
 const dotenv = require("dotenv");
 const cors = require("cors");
+const session = require('express-session');
 const connectDB = require("./config/db");
-const session = require("express-session");
 const path = require("path");
+
+// Security imports
+const { initRedis } = require('./cache/redisClient');
+const { sanitizeMiddleware } = require('./middleware/sanitizeMiddleware');
 
 dotenv.config();
 
-// Load passport after dotenv.config() to ensure environment variables are available
+// Load passport after dotenv
 const passport = require("./config/passport");
-const { scheduleReportGeneration, scheduleResultsEmails } = require("./services/pdfScheduler");
+const {
+  scheduleReportGeneration,
+  scheduleResultsEmails
+} = require("./services/pdfScheduler");
 
 // Routes
 const facultyRoutes = require("./routes/facultyRoutes");
@@ -17,47 +24,49 @@ const studentRoutes = require("./routes/studentRoutes");
 const electionRoutes = require("./routes/electionRoutes");
 const authRoutes = require("./routes/authRoutes");
 const voterRoutes = require("./routes/voterRoutes");
+
 connectDB();
+
+// Initialize Redis (only connect if enabled in environment)
+if (process.env.REDIS_ENABLED === "true") {
+  require('./cache/redisClient').initRedis();
+} else {
+  console.log("Redis disabled by configuration");
+}
 
 const app = express();
 
-// CORS configuration with restricted origins
-const clientUrl = process.env.CLIENT_URL || 'http://localhost:3000';
-const corsOptions = {
+// CORS
+const clientUrl = process.env.CLIENT_URL || "http://localhost:3000";
+app.use(
+  cors({
     origin: clientUrl,
-    credentials: true,
-    optionsSuccessStatus: 200
-};
-app.use(cors(corsOptions));
+    credentials: true // ✅ JWT, no cookies
+  })
+);
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Session middleware with explicit cookie configuration for cross-origin requests
-// Note: For localhost with different ports, browsers treat as same-site, so 'lax' works
-// For production HTTPS, use 'none' with secure: true for cross-origin support
-const isProduction = process.env.NODE_ENV === 'production';
-const isHttps = clientUrl.startsWith('https://');
+// Security middleware
+app.use(sanitizeMiddleware);
 
+// Session middleware
 app.use(session({
-  secret: process.env.JWT_SECRET || 'fallback_secret_key',
+  secret: process.env.SESSION_SECRET || 'fallback_secret_key',
   resave: false,
   saveUninitialized: false,
-  name: 'connect.sid', // Explicit cookie name
   cookie: {
-    sameSite: isProduction && isHttps ? 'none' : 'lax',
-    secure: isProduction && isHttps,
-    httpOnly: true,
-    maxAge: 24 * 60 * 60 * 1000, // 24 hours
-    // Don't set domain for localhost, let browser handle it
-    // path: '/' is default
+    secure: process.env.NODE_ENV === 'production', // Set to true if using HTTPS in production
+    maxAge: 24 * 60 * 60 * 1000 // 24 hours
   }
 }));
 
-// Passport middleware
+// Passport
 app.use(passport.initialize());
 app.use(passport.session());
 
-// Route mounting
+// Routes
 app.use("/api/faculty", facultyRoutes);
 app.use("/api/student", studentRoutes);
 app.use("/api/election", electionRoutes);
@@ -69,11 +78,9 @@ app.use("/reports", express.static(path.join(__dirname, "reports")));
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-    // Start PDF auto-generation scheduler
-    scheduleReportGeneration();
-    console.log('PDF auto-generation scheduler started');
-    // Start results email scheduler
-    scheduleResultsEmails();
-    console.log('Results email scheduler started');
+  console.log(`Server running on port ${PORT}`);
+  scheduleReportGeneration();
+  console.log("PDF auto-generation scheduler started");
+  scheduleResultsEmails();
+  console.log("Results email scheduler started");
 });

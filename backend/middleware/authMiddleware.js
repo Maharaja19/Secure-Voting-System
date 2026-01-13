@@ -1,4 +1,5 @@
 const { verifyToken } = require("../config/jwt");
+const { logAuditEvent } = require("../services/auditService");
 
 const authMiddleware = (req, res, next) => {
   // 🔐 JWT FIRST (PRIMARY AUTH METHOD)

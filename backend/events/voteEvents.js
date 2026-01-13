@@ -1,0 +1,105 @@
+const eventBus = require('./eventBus');
+
+// Event types for voting
+const VOTE_EVENTS = {
+  VOTE_CAST: 'vote.cast',
+  VOTE_FAILED: 'vote.failed',
+  VOTE_BATCH_CAST: 'vote.batch_cast',
+  ELECTION_STARTED: 'election.started',
+  ELECTION_ENDED: 'election.ended',
+  ELECTION_RESULT_PUBLISHED: 'election.result_published'
+};
+
+// Emit event when a vote is successfully cast
+const emitVoteCast = (voteData) => {
+  eventBus.emitWithMetadata(VOTE_EVENTS.VOTE_CAST, {
+    studentId: voteData.studentId,
+    electionId: voteData.electionId,
+    postId: voteData.post,
+    candidateId: voteData.candidate,
+    timestamp: voteData.timestamp || new Date().toISOString()
+  }, {
+    source: 'voting_controller',
+    severity: 'info'
+  });
+};
+
+// Emit event when a vote fails
+const emitVoteFailed = (errorData) => {
+  eventBus.emitWithMetadata(VOTE_EVENTS.VOTE_FAILED, {
+    studentId: errorData.studentId,
+    electionId: errorData.electionId,
+    postId: errorData.post,
+    error: errorData.error,
+    timestamp: new Date().toISOString()
+  }, {
+    source: 'voting_controller',
+    severity: 'error'
+  });
+};
+
+// Emit event when batch votes are cast
+const emitBatchVoteCast = (batchVoteData) => {
+  eventBus.emitWithMetadata(VOTE_EVENTS.VOTE_BATCH_CAST, {
+    studentId: batchVoteData.studentId,
+    electionId: batchVoteData.electionId,
+    votes: batchVoteData.votes,
+    count: batchVoteData.votes.length,
+    timestamp: new Date().toISOString()
+  }, {
+    source: 'voting_controller',
+    severity: 'info'
+  });
+};
+
+// Emit event when an election starts
+const emitElectionStarted = (electionData) => {
+  eventBus.emitWithMetadata(VOTE_EVENTS.ELECTION_STARTED, {
+    electionId: electionData.id || electionData._id,
+    name: electionData.name,
+    startTime: electionData.startTime,
+    timestamp: new Date().toISOString()
+  }, {
+    source: 'election_service',
+    severity: 'info'
+  });
+};
+
+// Emit event when an election ends
+const emitElectionEnded = (electionData) => {
+  eventBus.emitWithMetadata(VOTE_EVENTS.ELECTION_ENDED, {
+    electionId: electionData.id || electionData._id,
+    name: electionData.name,
+    endTime: electionData.endTime,
+    totalVotes: electionData.totalVotes || 0,
+    timestamp: new Date().toISOString()
+  }, {
+    source: 'election_service',
+    severity: 'info'
+  });
+};
+
+// Emit event when election results are published
+const emitElectionResultPublished = (electionData) => {
+  eventBus.emitWithMetadata(VOTE_EVENTS.ELECTION_RESULT_PUBLISHED, {
+    electionId: electionData.id || electionData._id,
+    name: electionData.name,
+    resultTime: electionData.resultTime,
+    results: electionData.results || {},
+    timestamp: new Date().toISOString()
+  }, {
+    source: 'reporting_service',
+    severity: 'info'
+  });
+};
+
+// Export all event emitters and event types
+module.exports = {
+  VOTE_EVENTS,
+  emitVoteCast,
+  emitVoteFailed,
+  emitBatchVoteCast,
+  emitElectionStarted,
+  emitElectionEnded,
+  emitElectionResultPublished
+};

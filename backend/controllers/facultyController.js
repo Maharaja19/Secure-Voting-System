@@ -6,6 +6,7 @@ const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
 const { sendOTPEmail, sendRegistrationEmail } = require("../utils/emailService");
 const { sendOTPSMS } = require("../utils/smsService");
+const { logAuditEvent } = require("../services/auditService");
 
 // Utils
 const parseExcel = require("../utils/excelParser");
@@ -43,6 +44,9 @@ const facultyLogin = async (req, res) => {
         }
 
         const token = generateToken(faculty._id, "faculty");
+        
+        // Log the login event for audit trail
+        logAuditEvent(faculty._id, "faculty", "faculty_login", null, null, req);
 
         res.status(200).json({
             token,
@@ -232,6 +236,9 @@ const uploadExcel = async (req, res) => {
         if (savedCount === 0 && studentsData.length > 0) {
             response.warning = "No students were added. Please check that your Excel file has columns: Name, Email, RollNo (case-insensitive) and that email domains match the election's allowed domain.";
         }
+
+        // Log the Excel upload event for audit trail
+        logAuditEvent(req.user.userId, "faculty", "excel_upload", electionId, "Election", req);
 
         res.status(200).json(response);
 

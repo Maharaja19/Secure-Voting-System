@@ -5,6 +5,12 @@ import { Clock, Calendar, Save, X, AlertCircle } from 'lucide-react';
 import { toast } from 'react-toastify';
 import styles from '../styles/CreateElectionForm.module.css';
 
+import {
+    utcToISTInput,
+    istInputToUTC,
+    getISTNowInput
+} from '../utils/timeUtilsFrontend';
+
 const EditElectionForm = ({ electionId, initialData, onClose, onSave }) => {
     const [formData, setFormData] = useState({
         name: '',
@@ -12,20 +18,27 @@ const EditElectionForm = ({ electionId, initialData, onClose, onSave }) => {
         endTime: '',
         resultTime: ''
     });
+
     const [loading, setLoading] = useState(false);
     const [errors, setErrors] = useState({});
 
+    /**
+     * Load initial election data (UTC → IST)
+     */
     useEffect(() => {
-        if (initialData) {
-            setFormData({
-                name: initialData.name || '',
-                startTime: initialData.startTime ? new Date(initialData.startTime).toISOString().slice(0, 16) : '',
-                endTime: initialData.endTime ? new Date(initialData.endTime).toISOString().slice(0, 16) : '',
-                resultTime: initialData.resultTime ? new Date(initialData.resultTime).toISOString().slice(0, 16) : ''
-            });
-        }
+        if (!initialData) return;
+
+        setFormData({
+            name: initialData.name || '',
+            startTime: utcToISTInput(initialData.startTime),
+            endTime: utcToISTInput(initialData.endTime),
+            resultTime: utcToISTInput(initialData.resultTime)
+        });
     }, [initialData]);
 
+    /**
+     * Validate form
+     */
     const validateForm = () => {
         const newErrors = {};
 
@@ -46,18 +59,14 @@ const EditElectionForm = ({ electionId, initialData, onClose, onSave }) => {
         }
 
         if (formData.startTime && formData.endTime) {
-            const start = new Date(formData.startTime);
-            const end = new Date(formData.endTime);
-            if (start >= end) {
+            if (new Date(formData.startTime) >= new Date(formData.endTime)) {
                 newErrors.startTime = 'Start time must be before end time';
                 newErrors.endTime = 'End time must be after start time';
             }
         }
 
         if (formData.endTime && formData.resultTime) {
-            const end = new Date(formData.endTime);
-            const result = new Date(formData.resultTime);
-            if (end >= result) {
+            if (new Date(formData.endTime) >= new Date(formData.resultTime)) {
                 newErrors.endTime = 'End time must be before result time';
                 newErrors.resultTime = 'Result time must be after end time';
             }
@@ -67,62 +76,59 @@ const EditElectionForm = ({ electionId, initialData, onClose, onSave }) => {
         return Object.keys(newErrors).length === 0;
     };
 
+    /**
+     * Submit update (IST → UTC)
+     */
     const handleSubmit = async (e) => {
         e.preventDefault();
-
-        if (!validateForm()) {
-            return;
-        }
+        if (!validateForm()) return;
 
         setLoading(true);
         try {
-            const response = await api.put(`/election/${electionId}`, {
+            const payload = {
                 name: formData.name,
-                startTime: formData.startTime,
-                endTime: formData.endTime,
-                resultTime: formData.resultTime
-            });
+                startTime: istInputToUTC(formData.startTime),
+                endTime: istInputToUTC(formData.endTime),
+                resultTime: istInputToUTC(formData.resultTime)
+            };
 
-            toast.success('Election updated successfully!');
-            if (onSave) {
-                onSave(response.data.election);
-            }
-        } catch (error) {
-            console.error('Update election error:', error);
-            const errorMessage = error.response?.data?.message || 'Failed to update election';
-            toast.error(errorMessage);
-            setErrors({ submit: errorMessage });
+            const res = await api.put(`/election/${electionId}`, payload);
+
+            toast.success('Election updated successfully');
+            onSave?.(res.data.election);
+            onClose();
+        } catch (err) {
+            const msg =
+                err.response?.data?.message ||
+                'Failed to update election';
+            toast.error(msg);
+            setErrors({ submit: msg });
         } finally {
             setLoading(false);
         }
     };
 
+    /**
+     * Handle input changes
+     */
     const handleInputChange = (e) => {
         const { name, value } = e.target;
-        setFormData(prev => ({
-            ...prev,
-            [name]: value
-        }));
+        setFormData((prev) => ({ ...prev, [name]: value }));
 
-        // Clear error when user starts typing
         if (errors[name]) {
-            setErrors(prev => ({
-                ...prev,
-                [name]: ''
-            }));
+            setErrors((prev) => ({ ...prev, [name]: '' }));
         }
     };
 
-    const now = new Date();
-    const minDateTime = now.toISOString().slice(0, 16);
+    const minDateTime = getISTNowInput();
 
     return (
         <div className={styles.overlay}>
             <div className={styles.formContainer}>
                 <div className={styles.formHeader}>
                     <h2>Edit Election</h2>
-                    <button 
-                        type="button" 
+                    <button
+                        type="button"
                         className={styles.closeButton}
                         onClick={onClose}
                         disabled={loading}
@@ -132,11 +138,10 @@ const EditElectionForm = ({ electionId, initialData, onClose, onSave }) => {
                 </div>
 
                 <form onSubmit={handleSubmit} className={styles.form}>
+                    {/* Name */}
                     <div className={styles.inputGroup}>
-                        <label htmlFor="name">Election Name</label>
+                        <label>Election Name</label>
                         <input
-                            type="text"
-                            id="name"
                             name="name"
                             value={formData.name}
                             onChange={handleInputChange}
@@ -145,113 +150,65 @@ const EditElectionForm = ({ electionId, initialData, onClose, onSave }) => {
                         />
                         {errors.name && (
                             <div className={styles.errorMessage}>
-                                <AlertCircle size={14} />
-                                {errors.name}
+                                <AlertCircle size={14} /> {errors.name}
                             </div>
                         )}
                     </div>
 
+                    {/* Start */}
                     <div className={styles.inputGroup}>
-                        <label htmlFor="startTime">
-                            <Calendar size={16} />
-                            Start Time
-                        </label>
+                        <label><Calendar size={16} /> Start Time (IST)</label>
                         <input
                             type="datetime-local"
-                            id="startTime"
                             name="startTime"
                             value={formData.startTime}
+                            min={minDateTime}
                             onChange={handleInputChange}
                             disabled={loading}
-                            min={minDateTime}
-                            className={errors.startTime ? styles.inputError : ''}
                         />
-                        {errors.startTime && (
-                            <div className={styles.errorMessage}>
-                                <AlertCircle size={14} />
-                                {errors.startTime}
-                            </div>
-                        )}
+                        {errors.startTime && <span className={styles.errorMessage}>{errors.startTime}</span>}
                     </div>
 
+                    {/* End */}
                     <div className={styles.inputGroup}>
-                        <label htmlFor="endTime">
-                            <Clock size={16} />
-                            End Time
-                        </label>
+                        <label><Clock size={16} /> End Time (IST)</label>
                         <input
                             type="datetime-local"
-                            id="endTime"
                             name="endTime"
                             value={formData.endTime}
+                            min={formData.startTime || minDateTime}
                             onChange={handleInputChange}
                             disabled={loading}
-                            min={formData.startTime || minDateTime}
-                            className={errors.endTime ? styles.inputError : ''}
                         />
-                        {errors.endTime && (
-                            <div className={styles.errorMessage}>
-                                <AlertCircle size={14} />
-                                {errors.endTime}
-                            </div>
-                        )}
+                        {errors.endTime && <span className={styles.errorMessage}>{errors.endTime}</span>}
                     </div>
 
+                    {/* Result */}
                     <div className={styles.inputGroup}>
-                        <label htmlFor="resultTime">
-                            <Clock size={16} />
-                            Result Publication Time
-                        </label>
+                        <label><Clock size={16} /> Result Time (IST)</label>
                         <input
                             type="datetime-local"
-                            id="resultTime"
                             name="resultTime"
                             value={formData.resultTime}
+                            min={formData.endTime || minDateTime}
                             onChange={handleInputChange}
                             disabled={loading}
-                            min={formData.endTime || minDateTime}
-                            className={errors.resultTime ? styles.inputError : ''}
                         />
-                        {errors.resultTime && (
-                            <div className={styles.errorMessage}>
-                                <AlertCircle size={14} />
-                                {errors.resultTime}
-                            </div>
-                        )}
+                        {errors.resultTime && <span className={styles.errorMessage}>{errors.resultTime}</span>}
                     </div>
 
                     {errors.submit && (
                         <div className={styles.errorMessage}>
-                            <AlertCircle size={14} />
-                            {errors.submit}
+                            <AlertCircle size={14} /> {errors.submit}
                         </div>
                     )}
 
                     <div className={styles.formActions}>
-                        <button
-                            type="button"
-                            className="btn btn-outline"
-                            onClick={onClose}
-                            disabled={loading}
-                        >
+                        <button type="button" onClick={onClose} disabled={loading}>
                             Cancel
                         </button>
-                        <button
-                            type="submit"
-                            className="btn btn-primary"
-                            disabled={loading}
-                        >
-                            {loading ? (
-                                <>
-                                    <div className="loader-small"></div>
-                                    Updating...
-                                </>
-                            ) : (
-                                <>
-                                    <Save size={16} />
-                                    Update Election
-                                </>
-                            )}
+                        <button type="submit" disabled={loading}>
+                            <Save size={16} /> Update Election
                         </button>
                     </div>
                 </form>
@@ -262,12 +219,7 @@ const EditElectionForm = ({ electionId, initialData, onClose, onSave }) => {
 
 EditElectionForm.propTypes = {
     electionId: PropTypes.string.isRequired,
-    initialData: PropTypes.shape({
-        name: PropTypes.string,
-        startTime: PropTypes.string,
-        endTime: PropTypes.string,
-        resultTime: PropTypes.string
-    }),
+    initialData: PropTypes.object,
     onClose: PropTypes.func.isRequired,
     onSave: PropTypes.func
 };

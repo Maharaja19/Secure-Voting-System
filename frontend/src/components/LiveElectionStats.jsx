@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api from '../services/api';
 import { Activity, Users, TrendingUp} from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -7,7 +7,8 @@ import styles from '../styles/Election.module.css';
 const LiveElectionStats = () => {
     const [electionStats, setElectionStats] = useState([]);
     const [loading, setLoading] = useState(true);
-
+    const intervalRef = useRef(null);
+    
     useEffect(() => {
         const fetchAllLiveStats = async () => {
             try {
@@ -50,12 +51,18 @@ const LiveElectionStats = () => {
 
         fetchAllLiveStats();
 
-        // Set up polling to refresh every 10 seconds
-        const interval = setInterval(fetchAllLiveStats, 10000);
+        if (!intervalRef.current) {
+            intervalRef.current = setInterval(fetchAllLiveStats, 10000);
+        }
 
-        return () => clearInterval(interval);
+        return () => {
+            if (intervalRef.current) {
+                clearInterval(intervalRef.current);
+                intervalRef.current = null;
+            }
+        };
     }, []);
-
+    
     const getStatusColor = (status) => {
         switch (status) {
             case 'ONGOING': return '#ec4899'; // pink

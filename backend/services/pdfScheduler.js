@@ -391,19 +391,25 @@ const generateReportForElection = async (election) => {
                 doc.y = tableStartY + 15;
                 
                 // Table rows
-                sortedCandidates.forEach((candidate, candIndex) => {
-                    if (doc.y > 750) {
+                let y = doc.y;
+
+                sortedCandidates.forEach((candidate) => {
+                    if (y > 750) {
                         doc.addPage();
-                        doc.y = 50;
+                        y = 50;
                     }
-                    
+
                     doc.fontSize(9)
-                       .font('Helvetica')
-                       .fillColor('#1e293b')
-                       .text(candidate.name, 60, y, { width: 300, align: 'left' });
+                    .font('Helvetica')
+                    .fillColor('#1e293b')
+                    .text(candidate.name, 60, y, { width: 300, align: 'left' });
+
                     doc.text(candidate.votes.toString(), 420, y, { width: 100, align: 'right' });
+
                     y += 15;
                 });
+
+                doc.y = y;
                 
                 doc.moveDown(0.5);
             }

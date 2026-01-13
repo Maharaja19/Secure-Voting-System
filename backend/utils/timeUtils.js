@@ -9,7 +9,14 @@
 /**
  * Backend must always use UTC for logic
  */
-const getISTNow = () => new Date();
+const getISTNow = () => {
+    // Get current UTC time
+    const now = new Date();
+    // Convert to IST by using the timezone offset
+    const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+    const istTime = new Date(utc + (330 * 60000)); // IST is UTC+5:30 (330 minutes)
+    return istTime;
+};
 
 /**
  * Format date in Indian Standard Time (IST)
