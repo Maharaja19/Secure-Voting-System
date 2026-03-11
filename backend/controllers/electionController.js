@@ -135,6 +135,34 @@ const vote = async (req, res) => {
             return res.status(403).json({ message: "Student not authorized for this election" });
         }
         
+        // Check if face verification is required and enabled
+        const faceVerificationRequired = process.env.FACE_VERIFICATION_REQUIRED === 'true';
+        
+        if (faceVerificationRequired && student.faceEncoding && student.faceEncoding.length > 0) {
+            // Student has face encoding, check if verified
+            if (!student.faceVerified) {
+                return res.status(403).json({ 
+                    message: "Face verification required before voting. Please complete face verification first.",
+                    requiresFaceVerification: true
+                });
+            }
+            
+            // Check if face verification session has expired
+            const now = new Date();
+            if (student.faceVerificationExpiry && student.faceVerificationExpiry < now) {
+                // Reset face verification status
+                student.faceVerified = false;
+                student.faceVerificationExpiry = null;
+                await student.save();
+                
+                return res.status(403).json({ 
+                    message: "Face verification session expired. Please verify again before voting.",
+                    requiresFaceVerification: true,
+                    sessionExpired: true
+                });
+            }
+        }
+        
         console.log("Student lookup - Found student:", {
             studentId: student._id,
             studentName: student.name,
@@ -329,6 +357,34 @@ const batchVote = async (req, res) => {
                 studentElectionId: student.electionId
             });
             return res.status(403).json({ message: "Student not authorized for this election" });
+        }
+
+        // Check if face verification is required and enabled
+        const faceVerificationRequired = process.env.FACE_VERIFICATION_REQUIRED === 'true';
+        
+        if (faceVerificationRequired && student.faceEncoding && student.faceEncoding.length > 0) {
+            // Student has face encoding, check if verified
+            if (!student.faceVerified) {
+                return res.status(403).json({ 
+                    message: "Face verification required before voting. Please complete face verification first.",
+                    requiresFaceVerification: true
+                });
+            }
+            
+            // Check if face verification session has expired
+            const now = new Date();
+            if (student.faceVerificationExpiry && student.faceVerificationExpiry < now) {
+                // Reset face verification status
+                student.faceVerified = false;
+                student.faceVerificationExpiry = null;
+                await student.save();
+                
+                return res.status(403).json({ 
+                    message: "Face verification session expired. Please verify again before voting.",
+                    requiresFaceVerification: true,
+                    sessionExpired: true
+                });
+            }
         }
 
         // Election already fetched above for timing check

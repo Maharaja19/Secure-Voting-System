@@ -28,6 +28,15 @@ export const AuthProvider = ({ children }) => {
         setLoading(false);
     }, [token]);
 
+    // Function to update face verification status
+    const updateFaceVerification = (verified) => {
+        if (user) {
+            const updatedUser = { ...user, faceVerified: verified };
+            setUser(updatedUser);
+            localStorage.setItem('user', JSON.stringify(updatedUser));
+        }
+    };
+
     // Removed manual registration - using Google OAuth only
 
     const loginFaculty = async (email, password) => {
@@ -87,7 +96,8 @@ export const AuthProvider = ({ children }) => {
             loginStudent,
             logout,
             isAuthenticated,
-            loading
+            loading,
+            updateFaceVerification
         }}>
             {children}
         </AuthContext.Provider>

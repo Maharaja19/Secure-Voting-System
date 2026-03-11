@@ -5,6 +5,7 @@ import FacultyLogin from './pages/FacultyLogin';
 import StudentLogin from './pages/StudentLogin';
 import FacultyDashboard from './pages/FacultyDashboard';
 import StudentDashboard from './pages/StudentDashboard';
+import FaceVerification from './pages/FaceVerification';
 import ElectionResultsPage from './pages/ElectionResultsPage';
 import ElectionDetailsPage from './pages/ElectionDetailsPage';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -31,6 +32,7 @@ const AnimatedRoutes = () => {
 
         {/* Student Routes */}
         <Route element={<ProtectedRoute allowedRoles={['student']} />}>
+          <Route path="/face-verification" element={<PageTransition><FaceVerification /></PageTransition>} />
           <Route path="/dashboard/student" element={<PageTransition><StudentDashboard /></PageTransition>} />
         </Route>
 

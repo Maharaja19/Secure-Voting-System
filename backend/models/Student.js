@@ -47,6 +47,20 @@ const StudentSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: "Election",
         required: true
+    },
+    // Face recognition fields for additional verification
+    faceEncoding: {
+        type: [Number],  // Array of 128 numbers (face embedding)
+        default: null
+    },
+    faceVerified: {
+        type: Boolean,
+        default: false
+    },
+    faceVerificationExpiry: {
+        type: Date,
+        default: null,
+        select: false
     }
 }, { timestamps: true });
 

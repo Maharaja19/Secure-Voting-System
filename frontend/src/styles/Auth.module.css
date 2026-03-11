@@ -182,6 +182,135 @@
     color: var(--primary);
 }
 
+/* Face Verification Styles */
+.faceCaptureContainer {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.cameraPermission {
+    text-align: center;
+    padding: 2rem;
+}
+
+.webcamWrapper {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.webcamFrame {
+    position: relative;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    border-radius: var(--radius-xl);
+    overflow: hidden;
+    box-shadow: var(--shadow-2xl);
+    border: 2px solid var(--border);
+    background: #000;
+}
+
+.webcam {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.faceGuideOverlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.faceOval {
+    width: 60%;
+    height: 70%;
+    border: 3px solid rgba(59, 130, 246, 0.6);
+    border-radius: 50%;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5),
+                inset 0 0 20px rgba(59, 130, 246, 0.3);
+    animation: pulse-border 2s ease-in-out infinite;
+}
+
+@keyframes pulse-border {
+    0%, 100% {
+        border-color: rgba(59, 130, 246, 0.6);
+        box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5),
+                    inset 0 0 20px rgba(59, 130, 246, 0.3);
+    }
+    50% {
+        border-color: rgba(59, 130, 246, 0.9);
+        box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5),
+                    inset 0 0 30px rgba(59, 130, 246, 0.5);
+    }
+}
+
+.instructionsCard {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1rem;
+    box-shadow: var(--shadow-md);
+}
+
+.captureActions {
+    display: flex;
+    gap: 1rem;
+    width: 100%;
+}
+
+.errorCard {
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: var(--radius-lg);
+    padding: 1rem;
+    display: flex;
+    align-items: center;
+    color: #ef4444;
+    font-weight: 500;
+}
+
+.successCard {
+    background: rgba(34, 197, 94, 0.1);
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    border-radius: var(--radius-lg);
+    padding: 1rem;
+    display: flex;
+    align-items: center;
+    color: #22c55e;
+    font-weight: 600;
+}
+
+.verificationSuccess {
+    text-align: center;
+    padding: 2rem;
+}
+
+.verificationSuccess h3 {
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+}
+
+@media (max-width: 640px) {
+    .captureActions {
+        flex-direction: column;
+    }
+    
+    .captureActions button {
+        width: 100%;
+    }
+}
+
 @media (max-width: 480px) {
     .container {
         padding: var(--spacing-xl);

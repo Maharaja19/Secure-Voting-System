@@ -24,6 +24,7 @@ const studentRoutes = require("./routes/studentRoutes");
 const electionRoutes = require("./routes/electionRoutes");
 const authRoutes = require("./routes/authRoutes");
 const voterRoutes = require("./routes/voterRoutes");
+const faceRoutes = require("./routes/faceRoutes");
 
 connectDB();
 
@@ -72,6 +73,7 @@ app.use("/api/student", studentRoutes);
 app.use("/api/election", electionRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/voters", voterRoutes);
+app.use("/api/face", faceRoutes);
 
 // Serve PDF reports
 app.use("/reports", express.static(path.join(__dirname, "reports")));
