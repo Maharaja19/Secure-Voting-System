@@ -1,5 +1,13 @@
 const validator = require("validator");
 
+// Fields that carry base64-encoded image payloads (data URLs / raw base64).
+// These MUST NOT be HTML-escaped: validator.escape() rewrites characters that
+// are part of the base64 alphabet (e.g. "/" -> "&#x2F;"), which corrupts the
+// image so the face-recognition service can no longer decode it.
+// They are never rendered as HTML — the backend forwards them to the Python
+// service which base64-decodes them — so skipping escaping is XSS-safe.
+const RAW_FIELDS = new Set(["capturedImage", "image"]);
+
 // Sanitize a single value (SAFE for user input ONLY)
 const sanitizeValue = (value) => {
   if (typeof value === "string") {
@@ -20,11 +28,17 @@ const sanitizeObject = (obj) => {
 
     const value = obj[key];
 
+    // Preserve base64 image fields verbatim (no HTML-escaping).
+    if (RAW_FIELDS.has(key)) {
+      result[key] = value;
+      continue;
+    }
+
     if (Array.isArray(value)) {
       result[key] = value.map(v =>
-        typeof v === "object" ? sanitizeObject(v) : sanitizeValue(v)
+        v && typeof v === "object" ? sanitizeObject(v) : sanitizeValue(v)
       );
-    } else if (typeof value === "object") {
+    } else if (value && typeof value === "object") {
       result[key] = sanitizeObject(value);
     } else {
       result[key] = sanitizeValue(value);
@@ -56,5 +70,7 @@ const sanitizeMiddleware = (req, res, next) => {
 };
 
 module.exports = {
-  sanitizeMiddleware
+  sanitizeMiddleware,
+  sanitizeObject,
+  RAW_FIELDS
 };
