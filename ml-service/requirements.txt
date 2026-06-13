@@ -8,8 +8,13 @@ Flask==2.3.3
 flask-cors==4.0.0
 
 # Image processing
-Pillow==10.0.0
+Pillow>=9.0.0
 numpy==1.24.3
+
+# Liveness detection with MediaPipe Face Mesh
+mediapipe==0.10.7
+opencv-python==4.8.1.78
+scipy==1.11.1
 
 # Production WSGI server (optional, for production deployment)
 gunicorn==21.2.0
