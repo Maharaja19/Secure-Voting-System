@@ -43,7 +43,7 @@ const getVoters = async (req, res) => {
 
         // Get voters
         const voters = await Student.find(query)
-            .select('-otp -plainOtp')
+            .select('-otp')
             .sort({ createdAt: -1 });
 
         // Transform voters to include hasVoted field for this specific election
@@ -124,8 +124,7 @@ const addVoter = async (req, res) => {
             email,
             rollNumber,
             electionId,
-            otp: hashedOtp,
-            plainOtp: otp // Store plain OTP temporarily for display to admin
+            otp: hashedOtp
         });
 
         res.status(201).json({

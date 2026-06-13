@@ -261,7 +261,6 @@ const vote = async (req, res) => {
                 
                 // Mark OTP as used to prevent reuse after first vote
                 student.otpUsed = true;
-                student.plainOtp = null;
                 
                 // Mark votes map as modified to ensure it's saved properly
                 student.markModified('votes');
@@ -479,7 +478,6 @@ const batchVote = async (req, res) => {
                     student.votes.set(electionId.toString(), true);
                     // Mark OTP as used to prevent reuse
                     student.otpUsed = true;
-                    student.plainOtp = null;
                     
                     // Mark votes map as modified to ensure it's saved properly
                     student.markModified('votes');

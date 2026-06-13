@@ -87,7 +87,6 @@ const studentLogin = async (req, res) => {
         
         // Update student with new OTP and 10-minute expiry
         student.otp = hashedOtp;
-        student.plainOtp = otp;
         student.otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes from now
         await student.save();
 

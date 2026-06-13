@@ -71,7 +71,6 @@ const createSampleStudents = async () => {
         email: Email,
         rollNumber: RollNo,
         otp: hashedOtp,
-        plainOtp: otp, // Store plain OTP for display
         otpUsed: false,
         hasVoted: false,
         electionId: election._id

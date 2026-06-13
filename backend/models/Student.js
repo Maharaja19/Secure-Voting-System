@@ -25,10 +25,6 @@ const StudentSchema = new mongoose.Schema({
         required: true,
         select: false
     },
-    plainOtp: {
-        type: String,      // Plain OTP for display (temporary, cleared after voting)
-        select: false
-    },
     otpExpiry: {
         type: Date,        // OTP expiration timestamp (10 minutes from generation)
         select: false
@@ -61,6 +57,15 @@ const StudentSchema = new mongoose.Schema({
         type: Date,
         default: null,
         select: false
+    },
+    // Student photo for face recognition reference
+    photoUrl: {
+        type: String,
+        default: null
+    },
+    photoUploaded: {
+        type: Boolean,
+        default: false
     }
 }, { timestamps: true });
 

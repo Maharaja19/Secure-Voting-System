@@ -142,10 +142,13 @@ const uploadExcel = async (req, res) => {
             const Name = row.Name || row.name || row.NAME;
             const Email = row.Email || row.email || row.EMAIL;
             const RollNo = row.RollNo || row.rollNo || row.ROLLNO || row.RollNumber || row.rollNumber || row.ROLLNUMBER;
-            const Phone = row.Phone || row.phone || row.PHONE; // Optional phone column
+            const Phone = row.Phone || row.phone || row.PHONE; // Required phone column
+            const Image = row.Image || row.image || row.IMAGE || row.Photo || row.photo; // Required image filename
 
-            if (!Name || !Email || !RollNo) {
+            // Validate ALL required fields are present
+            if (!Name || !Email || !RollNo || !Phone || !Image) {
                 skippedCount++;
+                console.log(`Skipping row - Missing required field(s): Name=${Name}, Email=${Email}, RollNo=${RollNo}, Phone=${Phone}, Image=${Image}`);
                 continue;
             }
 
@@ -169,8 +172,9 @@ const uploadExcel = async (req, res) => {
                 email: Email,
                 rollNumber: RollNo,
                 phone: Phone || null,
+                photoUrl: Image || null,
+                photoUploaded: !!Image, // true if image provided
                 otp: hashedOtp,
-                plainOtp: otp,
                 otpExpiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // Placeholder, will be set at login
                 otpUsed: false,
                 electionId
@@ -234,7 +238,7 @@ const uploadExcel = async (req, res) => {
         }
 
         if (savedCount === 0 && studentsData.length > 0) {
-            response.warning = "No students were added. Please check that your Excel file has columns: Name, Email, RollNo (case-insensitive) and that email domains match the election's allowed domain.";
+            response.warning = "No students were added. Please check that your Excel file has ALL required columns: Name, Email, RollNo, Phone, and Image (case-insensitive), and that email domains match the election's allowed domain.";
         }
 
         // Log the Excel upload event for audit trail
