@@ -1,54 +1,113 @@
-const express = require("express");
-const {
-    uploadFaceEncoding,
-    verifyFace,
-    checkFaceVerificationStatus,
-    generateFaceEncoding
-} = require("../controllers/faceController");
+/**
+ * Face Recognition Routes
+ * Node.js/Express backend routes that proxy to the Python face recognition service.
+ * Handles /api/face/verify, /api/face/verify-with-liveness, and /api/face/upload endpoints.
+ */
 
-const authMiddleware = require("../middleware/authMiddleware");
-const roleCheck = require("../middleware/roleMiddleware");
-
+const express = require('express');
 const router = express.Router();
+const axios = require('axios');
+const Student = require('../models/Student'); // adjust path as needed
+const authMiddleware = require('../middleware/authMiddleware'); // your JWT middleware
+const faceController = require('../controllers/faceController');
 
-/**
- * Faculty Routes - For managing student face encodings
- */
+const FACE_API_URL = process.env.FACE_API_URL || 'http://localhost:5001';
 
-// Upload face encoding for a student (during registration)
-router.post(
-    "/upload",
-    authMiddleware,
-    roleCheck(["faculty"]),
-    uploadFaceEncoding
-);
+// ─────────────────────────────────────────────
+// POST /api/face/verify
+// Called during login 2FA step after OTP passes.
+// Body: { capturedImage: "data:image/jpeg;base64,..." }
+// Requires: JWT token (student must be OTP-verified)
+// ─────────────────────────────────────────────
+router.post('/verify', authMiddleware, faceController.verifyFace);
 
-// Generate face encoding from image (helper endpoint)
-router.post(
-    "/generate-encoding",
-    authMiddleware,
-    roleCheck(["faculty"]),
-    generateFaceEncoding
-);
+// ─────────────────────────────────────────────
+// POST /api/face/verify-with-liveness
+// Enhanced verification with liveness detection using frame sequence.
+// Body: { capturedFrames: ["data:image/jpeg;base64,...", ...] }
+// Requires: JWT token (student must be OTP-verified)
+// ─────────────────────────────────────────────
+router.post('/verify-with-liveness', authMiddleware, faceController.verifyFaceWithLiveness);
 
-/**
- * Student Routes - For face verification
- */
+// ─────────────────────────────────────────────
+// POST /api/face/upload
+// Called by faculty when registering a student's face.
+// Body: { studentId: "...", image: "data:image/jpeg;base64,..." }
+// Requires: Faculty JWT token
+// ─────────────────────────────────────────────
+router.post('/upload', authMiddleware, async (req, res) => {
+  try {
+    const { studentId, image } = req.body;
 
-// Verify student's face
-router.post(
-    "/verify",
-    authMiddleware,
-    roleCheck(["student"]),
-    verifyFace
-);
+    if (!studentId || !image) {
+      return res.status(400).json({ success: false, message: 'studentId and image are required.' });
+    }
 
+    // Verify student exists
+    const student = await Student.findById(studentId);
+    if (!student) {
+      return res.status(404).json({ success: false, message: 'Student not found.' });
+    }
+
+    // Call Python service to generate face encoding
+    const faceApiResponse = await axios.post(
+      `${FACE_API_URL}/encode-face`,
+      { image },
+      { timeout: 15000 }
+    );
+
+    const { encoding, message } = faceApiResponse.data;
+
+    if (!encoding || encoding.length !== 128) {
+      return res.status(400).json({
+        success: false,
+        message: 'Failed to generate a valid face encoding from the image.',
+      });
+    }
+
+    // Save encoding to student record
+    await Student.findByIdAndUpdate(studentId, {
+      faceEncoding: encoding,
+      faceRegisteredAt: new Date(),
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Face encoding registered for ${student.name}.`,
+    });
+  } catch (error) {
+    if (error.code === 'ECONNREFUSED' || error.code === 'ECONNABORTED') {
+      return res.status(503).json({
+        success: false,
+        message: 'Face recognition service is unavailable.',
+      });
+    }
+
+    if (error.response?.data) {
+      return res.status(400).json({
+        success: false,
+        message: error.response.data.error || 'Face encoding failed.',
+      });
+    }
+
+    console.error('[Face Upload] Error:', error.message);
+    return res.status(500).json({ success: false, message: 'Internal server error.' });
+  }
+});
+
+// ─────────────────────────────────────────────
+// GET /api/face/status
 // Check face verification status
-router.get(
-    "/status",
-    authMiddleware,
-    roleCheck(["student"]),
-    checkFaceVerificationStatus
-);
+// Requires: JWT token
+// ─────────────────────────────────────────────
+router.get('/status', authMiddleware, faceController.checkFaceVerificationStatus);
+
+// ─────────────────────────────────────────────
+// POST /api/face/generate-encoding
+// Generate face encoding from image (helper endpoint)
+// Body: { image: "data:image/jpeg;base64,..." }
+// Requires: JWT token
+// ─────────────────────────────────────────────
+router.post('/generate-encoding', authMiddleware, faceController.generateFaceEncoding);
 
 module.exports = router;

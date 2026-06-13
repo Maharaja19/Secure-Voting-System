@@ -75,11 +75,11 @@ const uploadFaceEncoding = async (req, res) => {
  * =========================
  * VERIFY FACE (Student)
  * =========================
- * Verify student's face against stored encoding
+ * Verify student's face against stored encoding with liveness detection
  */
 const verifyFace = async (req, res) => {
     try {
-        const { capturedImage } = req.body;
+        const { capturedImage, requireLiveness } = req.body;
         const studentId = req.user.userId;
 
         if (!capturedImage) {
@@ -102,25 +102,27 @@ const verifyFace = async (req, res) => {
             });
         }
 
-        // Call Python Face Recognition API
+        // Call Python Face Recognition API with liveness detection
         const faceApiUrl = process.env.FACE_RECOGNITION_API_URL || 'http://localhost:5001';
+        const livenessRequired = requireLiveness !== false; // Default to true
         
         try {
             const response = await axios.post(
                 `${faceApiUrl}/verify-face`,
                 {
                     capturedImage,
-                    storedEncoding: student.faceEncoding
+                    storedEncoding: student.faceEncoding,
+                    requireLiveness: livenessRequired
                 },
                 {
-                    timeout: 10000, // 10 second timeout
+                    timeout: 15000, // 15 second timeout for liveness detection
                     headers: {
                         'Content-Type': 'application/json'
                     }
                 }
             );
 
-            const { verified, confidence, distance, message, processingTimeMs } = response.data;
+            const { verified, confidence, distance, message, processingTimeMs, livenessVerified, livenessDetails } = response.data;
 
             if (verified) {
                 // Update student as face verified
@@ -134,13 +136,15 @@ const verifyFace = async (req, res) => {
                 // Log successful verification
                 console.log(`Face verification successful for student ${studentId} - ` +
                           `Confidence: ${confidence}, Distance: ${distance}, ` +
-                          `Processing Time: ${processingTimeMs}ms`);
+                          `Liveness: ${livenessVerified}, Processing Time: ${processingTimeMs}ms`);
 
                 res.status(200).json({
                     verified: true,
+                    livenessVerified: livenessVerified,
                     message: "Face verified successfully",
                     confidence,
-                    expiresAt: student.faceVerificationExpiry
+                    expiresAt: student.faceVerificationExpiry,
+                    livenessDetails: livenessDetails
                 });
             } else {
                 // Verification failed
@@ -148,9 +152,11 @@ const verifyFace = async (req, res) => {
                 
                 res.status(400).json({
                     verified: false,
-                    message: message || "Face does not match",
+                    livenessVerified: livenessVerified || false,
+                    message: message || "Face does not match or liveness check failed",
                     confidence,
-                    distance
+                    distance,
+                    livenessDetails: livenessDetails
                 });
             }
 
@@ -167,6 +173,7 @@ const verifyFace = async (req, res) => {
             if (apiError.response?.data?.message) {
                 return res.status(400).json({
                     verified: false,
+                    livenessVerified: false,
                     message: apiError.response.data.message
                 });
             }
@@ -178,6 +185,126 @@ const verifyFace = async (req, res) => {
         console.error("Face Verification Error:", error);
         res.status(500).json({ 
             message: "Server error during face verification",
+            error: error.message 
+        });
+    }
+};
+
+/**
+ * =========================
+ * VERIFY FACE WITH ENHANCED LIVENESS (Student)
+ * =========================
+ * Verify student's face with enhanced liveness detection using frame sequence
+ */
+const verifyFaceWithLiveness = async (req, res) => {
+    try {
+        const { capturedFrames } = req.body;
+        const studentId = req.user.userId;
+
+        if (!capturedFrames || !Array.isArray(capturedFrames) || capturedFrames.length < 5) {
+            return res.status(400).json({ 
+                message: "At least 5 captured frames are required for enhanced verification" 
+            });
+        }
+
+        // Get student with face encoding
+        const student = await Student.findById(studentId).select('+faceEncoding');
+        
+        if (!student) {
+            return res.status(404).json({ message: "Student not found" });
+        }
+
+        // Check if student has face encoding
+        if (!student.faceEncoding || student.faceEncoding.length === 0) {
+            return res.status(400).json({ 
+                message: "Face encoding not found. Please contact administrator." 
+            });
+        }
+
+        // Call Python Face Recognition API with enhanced liveness detection
+        const faceApiUrl = process.env.FACE_RECOGNITION_API_URL || 'http://localhost:5001';
+        
+        try {
+            const response = await axios.post(
+                `${faceApiUrl}/verify-face-with-liveness`,
+                {
+                    capturedFrames,
+                    storedEncoding: student.faceEncoding
+                },
+                {
+                    timeout: 20000, // 20 second timeout for enhanced verification
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                }
+            );
+
+            const { verified, faceVerified, livenessVerified, confidence, distance, message, processingTimeMs, livenessDetails } = response.data;
+
+            if (verified) {
+                // Update student as face verified
+                const now = new Date();
+                const expiryMinutes = parseInt(process.env.FACE_VERIFICATION_EXPIRY_MINUTES || '30');
+                
+                student.faceVerified = true;
+                student.faceVerificationExpiry = new Date(now.getTime() + expiryMinutes * 60 * 1000);
+                await student.save();
+
+                // Log successful verification
+                console.log(`Enhanced face verification successful for student ${studentId} - ` +
+                          `Face: ${faceVerified}, Liveness: ${livenessVerified}, ` +
+                          `Confidence: ${confidence}, Processing Time: ${processingTimeMs}ms`);
+
+                res.status(200).json({
+                    verified: true,
+                    faceVerified: faceVerified,
+                    livenessVerified: livenessVerified,
+                    message: "Identity verified successfully",
+                    confidence,
+                    expiresAt: student.faceVerificationExpiry,
+                    livenessDetails: livenessDetails
+                });
+            } else {
+                // Verification failed
+                console.log(`Enhanced face verification failed for student ${studentId}: ${message}`);
+                
+                res.status(400).json({
+                    verified: false,
+                    faceVerified: faceVerified || false,
+                    livenessVerified: livenessVerified || false,
+                    message: message || "Verification failed",
+                    confidence,
+                    distance,
+                    livenessDetails: livenessDetails
+                });
+            }
+
+        } catch (apiError) {
+            console.error("Enhanced Face Recognition API Error:", apiError.message);
+            
+            // Handle API errors gracefully
+            if (apiError.code === 'ECONNREFUSED') {
+                return res.status(503).json({ 
+                    message: "Face recognition service unavailable. Please try again or contact support." 
+                });
+            }
+            
+            if (apiError.response?.data?.message) {
+                return res.status(400).json({
+                    verified: false,
+                    faceVerified: false,
+                    livenessVerified: false,
+                    message: apiError.response.data.message
+                });
+            }
+
+            throw apiError; // Re-throw for general error handling
+        }
+
+    } catch (error) {
+        console.error("Enhanced Face Verification Error:", error);
+        res.status(500).json({ 
+            message: "Server error during enhanced face verification",
             error: error.message 
         });
     }
@@ -314,6 +441,7 @@ const generateFaceEncoding = async (req, res) => {
 module.exports = {
     uploadFaceEncoding,
     verifyFace,
+    verifyFaceWithLiveness,
     checkFaceVerificationStatus,
     generateFaceEncoding
 };

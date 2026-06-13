@@ -138,8 +138,16 @@ const vote = async (req, res) => {
         // Check if face verification is required and enabled
         const faceVerificationRequired = process.env.FACE_VERIFICATION_REQUIRED === 'true';
         
-        if (faceVerificationRequired && student.faceEncoding && student.faceEncoding.length > 0) {
-            // Student has face encoding, check if verified
+        if (faceVerificationRequired) {
+            // FAIL CLOSED: When face verification is required, students MUST have face encoding
+            if (!student.faceEncoding || student.faceEncoding.length === 0) {
+                return res.status(403).json({ 
+                    message: "Face verification is mandatory for voting. Your face encoding is not registered. Please contact your faculty administrator.",
+                    requiresFaceEncoding: true
+                });
+            }
+            
+            // Check if verified
             if (!student.faceVerified) {
                 return res.status(403).json({ 
                     message: "Face verification required before voting. Please complete face verification first.",
@@ -361,8 +369,16 @@ const batchVote = async (req, res) => {
         // Check if face verification is required and enabled
         const faceVerificationRequired = process.env.FACE_VERIFICATION_REQUIRED === 'true';
         
-        if (faceVerificationRequired && student.faceEncoding && student.faceEncoding.length > 0) {
-            // Student has face encoding, check if verified
+        if (faceVerificationRequired) {
+            // FAIL CLOSED: When face verification is required, students MUST have face encoding
+            if (!student.faceEncoding || student.faceEncoding.length === 0) {
+                return res.status(403).json({ 
+                    message: "Face verification is mandatory for voting. Your face encoding is not registered. Please contact your faculty administrator.",
+                    requiresFaceEncoding: true
+                });
+            }
+            
+            // Check if verified
             if (!student.faceVerified) {
                 return res.status(403).json({ 
                     message: "Face verification required before voting. Please complete face verification first.",
