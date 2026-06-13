@@ -34,16 +34,9 @@ const sanitizeObject = (obj) => {
   return result;
 };
 
-// 🚨 MAIN FIX: BYPASS SANITIZATION FOR OAUTH
 const sanitizeMiddleware = (req, res, next) => {
   try {
-    // 🔥 DO NOT TOUCH GOOGLE OAUTH
-    if (
-      req.path.startsWith("/api/auth/google")
-    ) {
-      return next();
-    }
-
+    // Apply sanitization to all requests - no bypasses
     if (req.body) req.body = sanitizeObject(req.body);
     if (req.query) req.query = sanitizeObject(req.query);
     if (req.params) req.params = sanitizeObject(req.params);
