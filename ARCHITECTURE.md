@@ -1,4 +1,4 @@
-# 🏗️ Face Recognition System Architecture
+# Face Recognition System Architecture
 
 ## System Overview
 
@@ -51,7 +51,7 @@
          │ 3. Verify OTP
          ▼
 ┌─────────────────────────────────┐
-│  Face Verification Page  ⭐NEW  │
+│  Face Verification Page (NEW)   │
 │  - Camera access                │
 │  - Real-time preview            │
 │  - Face positioning guide       │
@@ -102,8 +102,8 @@ App.jsx
 ├── LandingPage
 ├── FacultyLogin
 ├── StudentLogin
-├── FaceVerification ⭐NEW
-│   └── FaceCapture ⭐NEW
+├── FaceVerification (NEW)
+│   └── FaceCapture (NEW)
 ├── FacultyDashboard
 │   └── VoterManagement (Upload photos)
 └── StudentDashboard
@@ -117,7 +117,7 @@ App.jsx
 ├── /student
 │   ├── POST /login           - Student login with OTP
 │   └── POST /verify-otp      - Verify OTP
-├── /face ⭐NEW
+├── /face (NEW)
 │   ├── POST /upload          - Upload face encoding (Faculty)
 │   ├── POST /verify          - Verify face (Student)
 │   ├── GET  /status          - Check status (Student)
@@ -256,7 +256,7 @@ Student {
   votes: Map<String, Boolean>
   electionId: ObjectId
   
-  // ⭐ NEW Face Recognition Fields
+  // NEW Face Recognition Fields
   faceEncoding: [Number]        // Array of 128 floats
   faceVerified: Boolean         // Current verification status
   faceVerificationExpiry: Date  // Session expiry timestamp
@@ -275,7 +275,7 @@ Student {
 ├─────────────────────────────────────┤
 │  Layer 3: OTP Verification          │
 ├─────────────────────────────────────┤
-│  Layer 4: Face Recognition ⭐NEW    │
+│  Layer 4: Face Recognition (NEW) │
 ├─────────────────────────────────────┤
 │  Layer 5: JWT Token Auth            │
 ├─────────────────────────────────────┤
@@ -346,7 +346,7 @@ React 18.2
 ├── Vite (Build tool)
 ├── React Router (Routing)
 ├── Axios (HTTP client)
-├── react-webcam ⭐NEW (Camera access)
+├── react-webcam (NEW - Camera access)
 ├── Framer Motion (Animations)
 ├── Lucide React (Icons)
 └── React Toastify (Notifications)
@@ -358,7 +358,7 @@ Node.js + Express
 ├── Mongoose (MongoDB ODM)
 ├── JWT (Authentication)
 ├── bcryptjs (Password hashing)
-├── axios ⭐NEW (HTTP to Python API)
+├── axios (NEW - HTTP to Python API)
 ├── express-validator
 └── PDFKit (Reports)
 ```
@@ -367,7 +367,7 @@ Node.js + Express
 ```
 Python 3.8+
 ├── Flask (Web framework)
-├── face_recognition ⭐NEW (dlib-based)
+├── face_recognition (NEW - dlib-based)
 ├── Pillow (Image processing)
 ├── NumPy (Math operations)
 └── Flask-CORS (Cross-origin)
@@ -481,8 +481,8 @@ Redis Cache (Optional)
 ---
 
 This architecture ensures:
-✅ High security with multiple layers
-✅ Fast response times (<200ms for face verification)
-✅ Scalable design for high concurrency
-✅ Premium user experience
-✅ Reliable and maintainable system
+- High security with multiple layers
+- Fast response times (<200ms for face verification)
+- Scalable design for high concurrency
+- Premium user experience
+- Reliable and maintainable system

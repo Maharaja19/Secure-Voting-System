@@ -1,12 +1,12 @@
-# 🚀 Quick Start Guide - Face Recognition Voting System
+# Quick Start Guide - Face Recognition Voting System
 
 ## Prerequisites Check
 
 Before starting, ensure you have:
-- ✅ Node.js 16+ installed
-- ✅ Python 3.8+ installed
-- ✅ MongoDB connection configured
-- ✅ Camera available on your device
+- Node.js 16+ installed
+- Python 3.8+ installed
+- MongoDB connection configured
+- Camera available on your device
 
 ---
 
@@ -253,12 +253,12 @@ To stop all services:
 
 ## Next Steps After Setup
 
-1. ✅ Verify all three services are running
-2. ✅ Test faculty login
-3. ✅ Test student login with OTP
-4. ✅ Test face verification with camera
-5. ✅ Test complete voting flow
-6. ✅ Test edge cases (already voted, session expiry)
+1. Verify all three services are running
+2. Test faculty login
+3. Test student login with OTP
+4. Test face verification with camera
+5. Test complete voting flow
+6. Test edge cases (already voted, session expiry)
 
 ---
 
@@ -290,19 +290,19 @@ If you encounter issues:
 
 ---
 
-## Success Indicators ✨
+## Success Indicators
 
 You know everything is working when:
 
-- ✅ All three terminals show "running" messages
-- ✅ Frontend loads at `http://localhost:3000`
-- ✅ You can login as faculty
-- ✅ You can login as student and receive OTP
-- ✅ Face verification page opens after OTP
-- ✅ Camera feed appears in face verification
-- ✅ Face verification succeeds
-- ✅ You can cast votes successfully
+- All three terminals show "running" messages
+- Frontend loads at `http://localhost:3000`
+- You can login as faculty
+- You can login as student and receive OTP
+- Face verification page opens after OTP
+- Camera feed appears in face verification
+- Face verification succeeds
+- You can cast votes successfully
 
 ---
 
-**Happy Voting! 🎉**
+**Happy Voting!**

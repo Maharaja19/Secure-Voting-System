@@ -1,4 +1,4 @@
-# 🗳️ Secure College E-Voting System (MERN Backend)
+# Secure College E-Voting System (MERN Backend)
 
 A secure, role-based **College E-Voting System backend** built using the **MERN stack (MongoDB, Express, Node.js)**.  
 This system enables colleges to conduct **transparent, time-bound, OTP-secured elections** with **faculty-controlled administration** and **student-restricted voting**.
@@ -7,7 +7,7 @@ This project is designed with **real-world security, scalability, and interview 
 
 ---
 
-## 📌 Project Objective
+## Project Objective
 
 To design and implement a **secure digital voting platform** where:
 
@@ -18,9 +18,9 @@ To design and implement a **secure digital voting platform** where:
 
 ---
 
-## 🚀 Key Features
+## Key Features
 
-### 👨‍🏫 Faculty (Admin)
+### Faculty (Admin)
 - Faculty registration & login (email + password)
 - Create elections with:
   - Election name
@@ -34,7 +34,7 @@ To design and implement a **secure digital voting platform** where:
 
 ---
 
-### 👨‍🎓 Students (Voters)
+### Students (Voters)
 - Login using:
   - College email ID
   - Referral code
@@ -47,7 +47,7 @@ To design and implement a **secure digital voting platform** where:
 
 ---
 
-## 🔐 Security Design (Core Strength)
+## Security Design (Core Strength)
 
 This project emphasizes **backend-enforced security**, not frontend trust.
 
@@ -260,7 +260,7 @@ Middleware-driven business logic
 
 API design suitable for production systems
 
-👨‍💻 Author
+Author
 Maharaja
 BE Computer Science & Engineering
 Backend / MERN Stack Learner

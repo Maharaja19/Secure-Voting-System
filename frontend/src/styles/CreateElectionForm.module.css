@@ -387,3 +387,26 @@
         width: 100%;
     }
 }
+
+/* Dark Theme Improvements */
+[data-theme="dark"] .section {
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .section:hover {
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .postCard {
+    background: var(--surface);
+    border-color: var(--border);
+}
+
+[data-theme="dark"] .postCard:hover {
+    background: var(--surface-hover);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="dark"] .formContainer {
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+}

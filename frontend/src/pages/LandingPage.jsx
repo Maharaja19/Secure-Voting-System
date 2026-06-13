@@ -94,7 +94,7 @@ const LandingPage = () => {
             {/* Footer */}
             <footer className={styles.landingFooter}>
                 <div className={styles.container}>
-                    <p>© 2024 Secure Voting System. Built with precision for academic integrity.</p>
+                    <p>© 2026 AI - Powered Secure Voting System. Built with precision for academic integrity.</p>
                 </div>
             </footer>
         </div>

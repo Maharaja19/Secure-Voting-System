@@ -93,33 +93,48 @@
 }
 
 [data-theme="dark"] {
+  /* Enhanced Dark Theme Palette */
   --primary: #60A5FA;
   --primary-light: #93C5FD;
-  --primary-dark: #1E40AF;
+  --primary-dark: #3B82F6;
+  --primary-gradient: linear-gradient(135deg, #60A5FA 0%, #3B82F6 100%);
+  --primary-gradient-subtle: linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(96, 165, 250, 0.1) 100%);
 
-  --background: #0F172A;
+  --background: #0B0F19;
+  --background-gradient: linear-gradient(180deg, #0B0F19 0%, #111827 100%);
   --surface: #1E293B;
-  --surface-hover: #31425A;
+  --surface-hover: #334155;
+  --surface-gradient: linear-gradient(135deg, #1E293B 0%, #334155 100%);
 
-  --text-main: #F1F5F9;
+  --text-main: #F8FAFC;
   --text-secondary: #CBD5E1;
   --text-muted: #94A3B8;
+  --text-disabled: #64748B;
 
   --border: #334155;
+  --border-light: #1E293B;
 
   --accent: #818CF8;
   --accent-hover: #A5B4FC;
-  --accent-alpha: rgba(129, 140, 248, 0.2);
-  --accent-shadow: rgba(129, 140, 248, 0.3);
+  --accent-light: rgba(99, 102, 241, 0.15);
+  --accent-alpha: rgba(129, 140, 248, 0.15);
+  --accent-shadow: rgba(99, 102, 241, 0.3);
+  --accent-gradient: linear-gradient(135deg, #818CF8 0%, #6366F1 100%);
 
-  --success-bg: rgba(34, 197, 94, 0.15);
+  --success: #10B981;
+  --success-bg: rgba(16, 185, 129, 0.15);
   --success-text: #6EE7B7;
+  --success-gradient: linear-gradient(135deg, #10B981 0%, #34D399 100%);
 
+  --warning: #F59E0B;
   --warning-bg: rgba(245, 158, 11, 0.15);
   --warning-text: #FCD34D;
+  --warning-gradient: linear-gradient(135deg, #F59E0B 0%, #FBBF24 100%);
 
+  --error: #EF4444;
   --error-bg: rgba(239, 68, 68, 0.15);
   --error-text: #FCA5A5;
+  --error-gradient: linear-gradient(135deg, #EF4444 0%, #F87171 100%);
 }
 
 * {
@@ -284,6 +299,51 @@ button {
 
 [data-theme="dark"] .btn-outline:hover {
   background-color: var(--accent-alpha);
+}
+
+/* Dark Theme Specific Improvements */
+[data-theme="dark"] .card {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
+}
+
+[data-theme="dark"] .card:hover {
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .form-input,
+[data-theme="dark"] .auth-input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .form-input:focus,
+[data-theme="dark"] .auth-input:focus,
+[data-theme="dark"] select:focus,
+[data-theme="dark"] textarea:focus {
+  box-shadow: 0 0 0 4px var(--accent-alpha), 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .status-badge.upcoming {
+  background: linear-gradient(135deg, var(--surface-hover) 0%, var(--surface) 100%);
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .skeleton {
+  background: linear-gradient(90deg,
+    var(--surface-hover) 0px,
+    var(--border) 40px,
+    var(--surface-hover) 80px);
+}
+
+[data-theme="dark"] .empty-state-icon {
+  background: var(--primary-gradient-subtle);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .empty-state:hover .empty-state-icon {
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
 }
 
 /* Icons inside buttons */

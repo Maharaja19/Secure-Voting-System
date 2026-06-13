@@ -84,7 +84,9 @@ const UploadExcelForm = () => {
 
                 <div className="form-group">
                     <label className="form-label">DOCUMENT UPLOAD (.XLSX)</label>
-                    <label>| Name          | Email                    | RollNo        | Phone        |</label>
+                    <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.5rem', display: 'block' }}>
+                        <strong style={{ color: 'var(--error-text)' }}>⚠ ALL FIELDS REQUIRED:</strong> Name | Email | RollNo | Phone | Image
+                    </label>
                     <div className={styles.dropzone} onClick={() => !uploading && document.getElementById('file-upload').click()}>
                         <input id="file-upload" type="file" accept=".xlsx, .xls" onChange={handleFileChange} style={{ display: 'none' }} disabled={uploading} />
                         <AnimatePresence mode="wait">
