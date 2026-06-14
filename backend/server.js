@@ -8,6 +8,8 @@ const path = require("path");
 // Security imports
 const { initRedis } = require('./cache/redisClient');
 const { sanitizeMiddleware } = require('./middleware/sanitizeMiddleware');
+const { httpsEnforcement, getSecureCookieOptions, hstsMiddleware } = require('./middleware/httpsEnforcement');
+const { getHelmetMiddleware } = require('./middleware/helmetConfig');
 
 dotenv.config();
 
@@ -37,6 +39,11 @@ if (process.env.REDIS_ENABLED === "true") {
 
 const app = express();
 
+// Security middleware - HTTPS enforcement and Helmet headers
+app.use(getHelmetMiddleware());
+app.use(httpsEnforcement);
+app.use(hstsMiddleware);
+
 // CORS
 const clientUrl = process.env.CLIENT_URL || "http://localhost:3000";
 app.use(
@@ -57,10 +64,7 @@ app.use(session({
   secret: process.env.SESSION_SECRET || 'fallback_secret_key',
   resave: false,
   saveUninitialized: false,
-  cookie: {
-    secure: process.env.NODE_ENV === 'production', // Set to true if using HTTPS in production
-    maxAge: 24 * 60 * 60 * 1000 // 24 hours
-  }
+  cookie: getSecureCookieOptions()
 }));
 
 // Passport
