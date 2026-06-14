@@ -1,0 +1,233 @@
+const mongoose = require('mongoose');
+const authMiddleware = require('../../middleware/authMiddleware');
+const roleMiddleware = require('../../middleware/roleMiddleware');
+const timeMiddleware = require('../../middleware/timeMiddleware');
+const otpMiddleware = require('../../middleware/otpMiddleware');
+const { httpsEnforcement, hstsMiddleware, getSecureCookieOptions } = require('../../middleware/httpsEnforcement');
+const { getHelmetMiddleware, getContentSecurityPolicy } = require('../../middleware/helmetConfig');
+const { checkRateLimit, RATE_LIMITS } = require('../../middleware/redisRateLimit');
+const { isAccountLocked, recordFailedAttempt, resetFailedAttempts } = require('../../middleware/accountLockout');
+
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
+
+const Student = require('../../models/Student');
+const Election = require('../../models/Election');
+
+jest.mock('../../models/Student');
+jest.mock('../../models/Election');
+jest.mock('../../config/jwt', () => ({
+  verifyToken: jest.fn().mockImplementation((token) => {
+    if (token === 'valid-token') return { userId: 'student-id-123', role: 'student' };
+    return null;
+  })
+}));
+jest.mock('../../services/tokenRevocation', () => ({
+  isTokenRevoked: jest.fn().mockImplementation(async (token) => token === 'revoked-token'),
+  trackToken: jest.fn().mockResolvedValue(true)
+}));
+jest.mock('../../cache/redisClient', () => {
+  const mockRedis = {
+    get: jest.fn().mockResolvedValue('2'),
+    incr: jest.fn().mockResolvedValue(3),
+    expire: jest.fn().mockResolvedValue(true),
+    ttl: jest.fn().mockResolvedValue(60)
+  };
+  return {
+    getRedisClient: jest.fn().mockReturnValue(mockRedis)
+  };
+});
+
+describe('Middleware Unit Tests', () => {
+  let req, res, next;
+
+  beforeEach(() => {
+    req = {
+      headers: {},
+      body: {},
+      query: {},
+      params: {},
+      path: '',
+      ip: '127.0.0.1',
+      connection: { remoteAddress: '127.0.0.1' }
+    };
+    res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+      setHeader: jest.fn(),
+      redirect: jest.fn()
+    };
+    next = jest.fn();
+    jest.clearAllMocks();
+  });
+
+  describe('authMiddleware', () => {
+    test('should pass valid token', async () => {
+      req.headers.authorization = 'Bearer valid-token';
+      await authMiddleware(req, res, next);
+      expect(next).toHaveBeenCalled();
+      expect(req.user.userId).toBe('student-id-123');
+    });
+
+    test('should reject invalid token', async () => {
+      req.headers.authorization = 'Bearer invalid-token';
+      await authMiddleware(req, res, next);
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ message: 'Invalid token' });
+    });
+
+    test('should reject revoked token', async () => {
+      req.headers.authorization = 'Bearer revoked-token';
+      await authMiddleware(req, res, next);
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ tokenRevoked: true }));
+    });
+  });
+
+  describe('roleMiddleware', () => {
+    test('should allow user with allowed role', () => {
+      req.user = { role: 'faculty' };
+      const middleware = roleMiddleware(['faculty', 'admin']);
+      middleware(req, res, next);
+      expect(next).toHaveBeenCalled();
+    });
+
+    test('should block user with disallowed role', () => {
+      req.user = { role: 'student' };
+      const middleware = roleMiddleware(['faculty']);
+      middleware(req, res, next);
+      expect(res.status).toHaveBeenCalledWith(403);
+    });
+  });
+
+  describe('timeMiddleware', () => {
+    test('should fail if electionId is missing', async () => {
+      await timeMiddleware(req, res, next);
+      expect(res.status).toHaveBeenCalledWith(400);
+    });
+
+    test('should pass if election is active', async () => {
+      req.body.electionId = new mongoose.Types.ObjectId().toString();
+      const mockElection = {
+        status: 'LIVE',
+        startTime: new Date(Date.now() - 3600000),
+        endTime: new Date(Date.now() + 3600000)
+      };
+      Election.findById.mockResolvedValue(mockElection);
+
+      await timeMiddleware(req, res, next);
+      expect(next).toHaveBeenCalled();
+    });
+  });
+
+  describe('otpMiddleware', () => {
+    test('should fail if otp is missing', async () => {
+      await otpMiddleware(req, res, next);
+      expect(res.status).toHaveBeenCalledWith(400);
+    });
+
+    test('should validate correct otp using bcrypt', async () => {
+      req.body.otp = '123456';
+      req.body.electionId = new mongoose.Types.ObjectId().toString();
+      req.user = { userId: new mongoose.Types.ObjectId().toString() };
+
+      const hashedOtp = await bcrypt.hash('123456', 10);
+      const mockStudent = {
+        _id: req.user.userId,
+        electionId: req.body.electionId,
+        otp: hashedOtp,
+        otpExpiry: new Date(Date.now() + 600000),
+        otpUsed: false
+      };
+      Student.findOne.mockReturnValue({
+        select: jest.fn().mockResolvedValue(mockStudent)
+      });
+
+      await otpMiddleware(req, res, next);
+      expect(next).toHaveBeenCalled();
+      expect(req.student).toBeDefined();
+    });
+  });
+
+  describe('httpsEnforcement and HSTS', () => {
+    test('should redirect HTTP to HTTPS in production with ENFORCE_HTTPS', () => {
+      const originalEnv = process.env.NODE_ENV;
+      const originalEnforce = process.env.ENFORCE_HTTPS;
+      process.env.NODE_ENV = 'production';
+      process.env.ENFORCE_HTTPS = 'true';
+
+      req.secure = false;
+      req.protocol = 'http';
+      req.hostname = 'test.com';
+      req.originalUrl = '/api/login';
+      req.get = jest.fn().mockReturnValue('http');
+
+      httpsEnforcement(req, res, next);
+
+      expect(res.redirect).toHaveBeenCalledWith(301, 'https://test.com/api/login');
+      
+      process.env.NODE_ENV = originalEnv;
+      process.env.ENFORCE_HTTPS = originalEnforce;
+    });
+
+    test('should configure HSTS Strict-Transport-Security in production', () => {
+      const originalEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+
+      hstsMiddleware(req, res, next);
+
+      expect(res.setHeader).toHaveBeenCalledWith('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
+      
+      process.env.NODE_ENV = originalEnv;
+    });
+  });
+
+  describe('Helmet Configuration', () => {
+    test('should define Content Security Policy directives', () => {
+      const csp = getContentSecurityPolicy();
+      expect(csp.directives).toBeDefined();
+      expect(csp.directives.frameAncestors).toEqual(["'none'"]);
+      expect(csp.directives.frameSrc).toEqual(["'none'"]);
+    });
+
+    test('should return helmet middleware based on env', () => {
+      const middleware = getHelmetMiddleware();
+      expect(middleware).toBeDefined();
+    });
+  });
+
+  describe('Rate Limiter', () => {
+    test('should increment rate limit requests and allow requests', async () => {
+      const identifier = 'test-ip';
+      const result = await checkRateLimit(identifier, 'login', RATE_LIMITS.login);
+      expect(result.allowed).toBe(true);
+    });
+  });
+
+  describe('Account Lockout', () => {
+    test('should lock account after 5 attempts', async () => {
+      const mockUser = {
+        email: 'lockout@college.edu',
+        failedLoginAttempts: 4,
+        save: jest.fn().mockResolvedValue(true)
+      };
+
+      await recordFailedAttempt(mockUser);
+      expect(mockUser.accountLocked).toBe(true);
+      expect(isAccountLocked(mockUser)).toBe(true);
+    });
+
+    test('should reset attempts on success', async () => {
+      const mockUser = {
+        email: 'lockout@college.edu',
+        failedLoginAttempts: 3,
+        accountLocked: true,
+        save: jest.fn().mockResolvedValue(true)
+      };
+
+      await resetFailedAttempts(mockUser);
+      expect(mockUser.failedLoginAttempts).toBe(0);
+      expect(mockUser.accountLocked).toBe(false);
+    });
+  });
+});
