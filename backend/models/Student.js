@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { processFaceEncoding, isEncrypted } = require("../services/encryptionService");
 
 const StudentSchema = new mongoose.Schema({
     name: {
@@ -46,8 +47,13 @@ const StudentSchema = new mongoose.Schema({
     },
     // Face recognition fields for additional verification
     faceEncoding: {
-        type: [Number],  // Array of 128 numbers (face embedding)
+        type: mongoose.Schema.Types.Mixed,  // Can be array or encrypted string
         default: null
+    },
+    faceEncodingEncrypted: {
+        type: Boolean,
+        default: true,  // New encodings are encrypted by default
+        select: false
     },
     faceVerified: {
         type: Boolean,
@@ -66,8 +72,64 @@ const StudentSchema = new mongoose.Schema({
     photoUploaded: {
         type: Boolean,
         default: false
+    },
+    // Account lockout fields for security
+    failedLoginAttempts: {
+        type: Number,
+        default: 0,
+        select: false
+    },
+    accountLocked: {
+        type: Boolean,
+        default: false,
+        select: false
+    },
+    accountLockedUntil: {
+        type: Date,
+        default: null,
+        select: false
+    },
+    lastFailedLogin: {
+        type: Date,
+        default: null,
+        select: false
     }
 }, { timestamps: true });
+
+// Encrypt face encoding before saving
+StudentSchema.pre('save', function(next) {
+    try {
+        // Only encrypt if faceEncoding is being set/modified and encryption is enabled
+        if (this.faceEncoding && this.isModified('faceEncoding')) {
+            // Check if already encrypted
+            if (isEncrypted(this.faceEncoding)) {
+                // Already encrypted, leave as is
+                this.faceEncodingEncrypted = true;
+            } else {
+                // Encrypt the encoding
+                this.faceEncoding = processFaceEncoding(this.faceEncoding, true);
+                this.faceEncodingEncrypted = true;
+            }
+        }
+        next();
+    } catch (error) {
+        console.error('Face encoding encryption error:', error);
+        // Don't fail the save if encryption fails, but log it
+        next();
+    }
+});
+
+// Decrypt face encoding when retrieved
+StudentSchema.post('init', function(doc) {
+    try {
+        if (doc.faceEncoding && doc.faceEncodingEncrypted) {
+            doc.faceEncoding = processFaceEncoding(doc.faceEncoding, false);
+        }
+    } catch (error) {
+        console.error('Face encoding decryption error:', error);
+        // Leave encrypted if decryption fails
+    }
+});
 
 // 🔐 prevent same student voting twice in same election
 StudentSchema.index({ email: 1, electionId: 1 }, { unique: true });

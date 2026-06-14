@@ -32,6 +32,27 @@ const FacultySchema = new mongoose.Schema({
         type: String,
         enum: ["local", "google"],
         default: "local"
+    },
+    // Account lockout fields for security
+    failedLoginAttempts: {
+        type: Number,
+        default: 0,
+        select: false
+    },
+    accountLocked: {
+        type: Boolean,
+        default: false,
+        select: false
+    },
+    accountLockedUntil: {
+        type: Date,
+        default: null,
+        select: false
+    },
+    lastFailedLogin: {
+        type: Date,
+        default: null,
+        select: false
     }
 }, { timestamps: true });
 
