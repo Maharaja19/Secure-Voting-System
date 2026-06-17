@@ -4,6 +4,9 @@ const cors = require("cors");
 const session = require('express-session');
 const connectDB = require("./config/db");
 const path = require("path");
+const mongoose = require("mongoose");
+
+mongoose.set("debug", true);
 
 // Security imports
 const { initRedis } = require('./cache/redisClient');
@@ -20,15 +23,44 @@ const {
   scheduleResultsEmails
 } = require("./services/pdfScheduler");
 
+
 // Routes
-const facultyRoutes = require("./routes/facultyRoutes");
-const studentRoutes = require("./routes/studentRoutes");
+const commissionerRoutes = require("./routes/commissionerRoutes");
+const voterAuthRoutes = require("./routes/voterAuthRoutes");
 const electionRoutes = require("./routes/electionRoutes");
 const authRoutes = require("./routes/authRoutes");
 const voterRoutes = require("./routes/voterRoutes");
 const faceRoutes = require("./routes/faceRoutes");
 
 connectDB();
+
+// Watch elections collection for any change stream events (Phase 7)
+mongoose.connection.once("open", () => {
+  console.log("Setting up Change Stream watcher on 'elections' collection...");
+  try {
+    const changeStream = mongoose.connection.collection('elections').watch();
+    changeStream.on('change', (change) => {
+      console.log(`\n🚨 [MONGODB CHANGE STREAM EVENT]`);
+      console.log(`Timestamp: ${new Date().toISOString()}`);
+      console.log(`Operation Type: ${change.operationType}`);
+      console.log(`Document Key: ${JSON.stringify(change.documentKey)}`);
+      if (change.updateDescription) {
+        console.log(`Updated Fields: ${JSON.stringify(change.updateDescription.updatedFields, null, 2)}`);
+        console.log(`Removed Fields: ${JSON.stringify(change.updateDescription.removedFields, null, 2)}`);
+      }
+      if (change.fullDocument) {
+        console.log(`Full Document: ${JSON.stringify(change.fullDocument, null, 2)}`);
+      }
+      console.log(`===========================================\n`);
+    });
+    changeStream.on('error', (err) => {
+      console.error("Change Stream watcher error:", err.message);
+    });
+    console.log("Change Stream watcher active.");
+  } catch (err) {
+    console.error("Failed to start Change Stream watcher:", err);
+  }
+});
 
 // Initialize Redis (only connect if enabled in environment)
 if (process.env.REDIS_ENABLED === "true") {
@@ -72,8 +104,8 @@ app.use(passport.initialize());
 app.use(passport.session());
 
 // Routes
-app.use("/api/faculty", facultyRoutes);
-app.use("/api/student", studentRoutes);
+app.use("/api/commissioner", commissionerRoutes);
+app.use("/api/voter", voterAuthRoutes);
 app.use("/api/election", electionRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/voters", voterRoutes);
@@ -83,10 +115,16 @@ app.use("/api/face", faceRoutes);
 app.use("/reports", express.static(path.join(__dirname, "reports")));
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-  scheduleReportGeneration();
-  console.log("PDF auto-generation scheduler started");
-  scheduleResultsEmails();
-  console.log("Results email scheduler started");
-});
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+    // scheduleReportGeneration();
+    // console.log("PDF auto-generation scheduler started");
+    // scheduleResultsEmails();
+    // console.log("Results email scheduler started");
+    console.log("Schedulers DISABLED for debugging");
+  });
+}
+
+module.exports = app;

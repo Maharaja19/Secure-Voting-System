@@ -656,6 +656,22 @@ textarea:focus {
   animation: spin 1s linear infinite;
 }
 
+.spin-slow {
+  animation: spin 2s linear infinite;
+}
+
+/* Urgency pulse — used by CountdownTimer when < 5 min remain */
+@keyframes urgencyPulse {
+  0%, 100% {
+    background: rgba(239, 68, 68, 0.08);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.3);
+  }
+  50% {
+    background: rgba(239, 68, 68, 0.14);
+    box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+  }
+}
+
 /* Empty States */
 .empty-state {
   text-align: center;

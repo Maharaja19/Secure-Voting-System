@@ -1,7 +1,8 @@
 const Election = require("../models/Election");
-const Student = require("../models/Student");
+const Voter = require("../models/Voter");
 const Vote = require("../models/Vote");   // ✅ ADD THIS
 const nodemailer = require("nodemailer");
+const logger = require("./logger");
 
 // Create transporter using environment variables
 const transporter = nodemailer.createTransport({
@@ -23,6 +24,8 @@ const transporter = nodemailer.createTransport({
  * @param {object} electionDetails - Election information
  */
 const sendRegistrationEmail = async (to, referralCode, studentName, electionDetails) => {
+    logger.debug("📧 Registration Email Triggered");
+
     try {
         // Format election posts and candidates for email
         let postsHtml = '';
@@ -84,12 +87,14 @@ const sendRegistrationEmail = async (to, referralCode, studentName, electionDeta
                         ${postsHtml}
                         
                         <div style="background-color: #fef3c7; padding: 20px; border-radius: 8px; border-left: 4px solid #f59e0b; margin: 25px 0;">
-                            <h3 style="color: #92400e; margin-top: 0; font-size: 16px;">📝 How to Vote</h3>
+                            <h3 style="color: #92400e; margin-top: 0; font-size: 16px;">📝 Voting Instructions & Flow</h3>
                             <ol style="color: #78350f; margin: 10px 0; padding-left: 20px;">
-                                <li style="margin-bottom: 8px;">Visit the voting portal when voting starts</li>
-                                <li style="margin-bottom: 8px;">Enter your email and the referral code above</li>
-                                <li style="margin-bottom: 8px;">You'll receive a <strong>one-time password (OTP)</strong> via email</li>
-                                <li style="margin-bottom: 8px;">Use the OTP to cast your vote securely</li>
+                                <li style="margin-bottom: 8px;"><strong>Login:</strong> Visit the voter portal link and log in with your college email.</li>
+                                <li style="margin-bottom: 8px;"><strong>Enter Referral Code:</strong> Enter the unique referral code provided in this email.</li>
+                                <li style="margin-bottom: 8px;"><strong>Face Enrollment (Required):</strong> If you are logging in for the first time, you must capture and register your face profile using your camera before you can participate in any election.</li>
+                                <li style="margin-bottom: 8px;"><strong>Verify OTP:</strong> Once the election is active, start the voting wizard and verify the OTP sent to your registered email.</li>
+                                <li style="margin-bottom: 8px;"><strong>Face Verification:</strong> Verify your identity using your camera before casting your ballot.</li>
+                                <li style="margin-bottom: 8px;"><strong>Cast Vote:</strong> Select your preferred candidates and securely submit your ballot.</li>
                             </ol>
                         </div>
                         
@@ -120,10 +125,10 @@ const sendRegistrationEmail = async (to, referralCode, studentName, electionDeta
         };
 
         const info = await transporter.sendMail(mailOptions);
-        console.log('Registration email sent: %s', info.messageId);
+        logger.info('Registration email sent: %s', info.messageId);
         return { success: true, messageId: info.messageId };
     } catch (error) {
-        console.error('Error sending registration email:', error);
+        logger.error('Error sending registration email:', error);
         return { success: false, error: error.message };
     }
 };
@@ -188,10 +193,10 @@ const sendOTPEmail = async (to, otp, studentName, electionName) => {
         };
 
         const info = await transporter.sendMail(mailOptions);
-        console.log('OTP email sent: %s', info.messageId);
+        logger.info('OTP email sent: %s', info.messageId);
         return { success: true, messageId: info.messageId };
     } catch (error) {
-        console.error('Error sending OTP email:', error);
+        logger.error('Error sending OTP email:', error);
         return { success: false, error: error.message };
     }
 };
@@ -204,6 +209,8 @@ const sendOTPEmail = async (to, otp, studentName, electionName) => {
  * @param {object} electionStats - Election statistics (totalVoters, totalVotes, turnoutPercentage)
  */
 const sendElectionResultsEmail = async (to, voterName, election, electionStats) => {
+    logger.debug("🏆 RESULT EMAIL TRIGGERED");
+
     try {
         // Calculate accurate results directly from Vote collection as source of truth
         const voteResults = await Vote.aggregate([
@@ -377,6 +384,14 @@ const sendElectionResultsEmail = async (to, voterName, election, electionStats) 
                             ${resultsHtml}
                         </div>
                         
+                        <!-- Thank You Message -->
+                        <div style="background-color: #f0fdf4; padding: 20px; border-radius: 8px; border-left: 4px solid #16a34a; margin: 25px 0; text-align: center;">
+                            <h3 style="color: #166534; margin: 0 0 10px 0; font-size: 18px;">Thank You For Participating!</h3>
+                            <p style="margin: 0; color: #15803d; font-size: 15px; line-height: 1.5;">
+                                Thank you for participating in our campus democratic process. Your vote plays a vital role in shaping our leadership.
+                            </p>
+                        </div>
+                        
                         <!-- CTA Button -->
                         <div style="text-align: center; margin: 40px 0 30px 0;">
                             <a href="${process.env.CLIENT_URL || 'http://localhost:3000'}/election/${election._id}/results" 
@@ -405,10 +420,10 @@ const sendElectionResultsEmail = async (to, voterName, election, electionStats) 
         };
 
         const info = await transporter.sendMail(mailOptions);
-        console.log('Election results email sent: %s', info.messageId);
+        logger.info('Election results email sent: %s', info.messageId);
         return { success: true, messageId: info.messageId };
     } catch (error) {
-        console.error('Error sending election results email:', error);
+        logger.error('Error sending election results email:', error);
         return { success: false, error: error.message };
     }
 };

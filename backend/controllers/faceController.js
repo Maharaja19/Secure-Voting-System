@@ -1,6 +1,8 @@
-const Student = require("../models/Student");
+const logger = require("../utils/logger");
+const Voter = require("../models/Voter");
 const axios = require("axios");
 const mongoose = require("mongoose");
+const { getUTCNow } = require("../utils/timeUtils");
 
 /**
  * =========================
@@ -33,7 +35,7 @@ const uploadFaceEncoding = async (req, res) => {
         }
 
         // Find the student
-        const student = await Student.findById(studentId);
+        const student = await Voter.findById(studentId);
         
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
@@ -53,6 +55,10 @@ const uploadFaceEncoding = async (req, res) => {
         // Update student with face encoding
         student.faceEncoding = faceEncoding;
         student.faceVerified = false; // Reset verification status
+        student.faceRegistered = true;
+        student.faceRegisteredAt = new Date();
+        student.faceEmbeddingAlgorithm = "dlib";
+        student.faceEmbeddingVersion = "dlib_face_recognition_resnet_model_v1";
         await student.save();
 
         res.status(200).json({
@@ -66,7 +72,7 @@ const uploadFaceEncoding = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Upload Face Encoding Error:", error);
+        logger.error("Upload Face Encoding Error:", error);
         res.status(500).json({ message: "Server error while uploading face encoding" });
     }
 };
@@ -89,16 +95,23 @@ const verifyFace = async (req, res) => {
         }
 
         // Get student with face encoding
-        const student = await Student.findById(studentId).select('+faceEncoding');
+        const student = await Voter.findById(studentId).select('+faceEncoding');
         
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
 
+        // Check if face is registered
+        if (!student.faceRegistered) {
+            return res.status(400).json({ 
+                message: "Face registration required before voting." 
+            });
+        }
+
         // Check if student has face encoding
         if (!student.faceEncoding || student.faceEncoding.length === 0) {
             return res.status(400).json({ 
-                message: "Face encoding not found. Please contact administrator." 
+                message: "Face registration required before voting." 
             });
         }
 
@@ -126,7 +139,7 @@ const verifyFace = async (req, res) => {
 
             if (verified) {
                 // Update student as face verified
-                const now = new Date();
+                const now = getUTCNow();
                 const expiryMinutes = parseInt(process.env.FACE_VERIFICATION_EXPIRY_MINUTES || '30');
                 
                 student.faceVerified = true;
@@ -134,7 +147,7 @@ const verifyFace = async (req, res) => {
                 await student.save();
 
                 // Log successful verification
-                console.log(`Face verification successful for student ${studentId} - ` +
+                logger.info(`Face verification successful for student ${studentId} - ` +
                           `Confidence: ${confidence}, Distance: ${distance}, ` +
                           `Liveness: ${livenessVerified}, Processing Time: ${processingTimeMs}ms`);
 
@@ -148,7 +161,7 @@ const verifyFace = async (req, res) => {
                 });
             } else {
                 // Verification failed
-                console.log(`Face verification failed for student ${studentId}: ${message}`);
+                logger.debug(`Face verification failed for student ${studentId}: ${message}`);
                 
                 res.status(400).json({
                     verified: false,
@@ -161,7 +174,7 @@ const verifyFace = async (req, res) => {
             }
 
         } catch (apiError) {
-            console.error("Face Recognition API Error:", apiError.message);
+            logger.error("Face Recognition API Error:", apiError.message);
             
             // Handle API errors gracefully
             if (apiError.code === 'ECONNREFUSED') {
@@ -182,7 +195,7 @@ const verifyFace = async (req, res) => {
         }
 
     } catch (error) {
-        console.error("Face Verification Error:", error);
+        logger.error("Face Verification Error:", error);
         res.status(500).json({ 
             message: "Server error during face verification",
             error: error.message 
@@ -208,16 +221,23 @@ const verifyFaceWithLiveness = async (req, res) => {
         }
 
         // Get student with face encoding
-        const student = await Student.findById(studentId).select('+faceEncoding');
+        const student = await Voter.findById(studentId).select('+faceEncoding');
         
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
 
+        // Check if face is registered
+        if (!student.faceRegistered) {
+            return res.status(400).json({ 
+                message: "Face registration required before voting." 
+            });
+        }
+
         // Check if student has face encoding
         if (!student.faceEncoding || student.faceEncoding.length === 0) {
             return res.status(400).json({ 
-                message: "Face encoding not found. Please contact administrator." 
+                message: "Face registration required before voting." 
             });
         }
 
@@ -243,7 +263,7 @@ const verifyFaceWithLiveness = async (req, res) => {
 
             if (verified) {
                 // Update student as face verified
-                const now = new Date();
+                const now = getUTCNow();
                 const expiryMinutes = parseInt(process.env.FACE_VERIFICATION_EXPIRY_MINUTES || '30');
                 
                 student.faceVerified = true;
@@ -251,7 +271,7 @@ const verifyFaceWithLiveness = async (req, res) => {
                 await student.save();
 
                 // Log successful verification
-                console.log(`Enhanced face verification successful for student ${studentId} - ` +
+                logger.info(`Enhanced face verification successful for student ${studentId} - ` +
                           `Face: ${faceVerified}, Liveness: ${livenessVerified}, ` +
                           `Confidence: ${confidence}, Processing Time: ${processingTimeMs}ms`);
 
@@ -266,7 +286,7 @@ const verifyFaceWithLiveness = async (req, res) => {
                 });
             } else {
                 // Verification failed
-                console.log(`Enhanced face verification failed for student ${studentId}: ${message}`);
+                logger.debug(`Enhanced face verification failed for student ${studentId}: ${message}`);
                 
                 res.status(400).json({
                     verified: false,
@@ -280,7 +300,7 @@ const verifyFaceWithLiveness = async (req, res) => {
             }
 
         } catch (apiError) {
-            console.error("Enhanced Face Recognition API Error:", apiError.message);
+            logger.error("Enhanced Face Recognition API Error:", apiError.message);
             
             // Handle API errors gracefully
             if (apiError.code === 'ECONNREFUSED') {
@@ -302,7 +322,7 @@ const verifyFaceWithLiveness = async (req, res) => {
         }
 
     } catch (error) {
-        console.error("Enhanced Face Verification Error:", error);
+        logger.error("Enhanced Face Verification Error:", error);
         res.status(500).json({ 
             message: "Server error during enhanced face verification",
             error: error.message 
@@ -320,7 +340,7 @@ const checkFaceVerificationStatus = async (req, res) => {
     try {
         const studentId = req.user.userId;
 
-        const student = await Student.findById(studentId);
+        const student = await Voter.findById(studentId).select('+faceVerificationExpiry');
         
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
@@ -347,7 +367,7 @@ const checkFaceVerificationStatus = async (req, res) => {
         }
 
         // Check if verification session has expired
-        const now = new Date();
+        const now = getUTCNow();
         if (student.faceVerificationExpiry && student.faceVerificationExpiry < now) {
             // Session expired, reset verification
             student.faceVerified = false;
@@ -379,7 +399,7 @@ const checkFaceVerificationStatus = async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Check Face Status Error:", error);
+        logger.error("Check Face Status Error:", error);
         res.status(500).json({ message: "Server error checking face verification status" });
     }
 };
@@ -417,7 +437,7 @@ const generateFaceEncoding = async (req, res) => {
         res.status(200).json(response.data);
 
     } catch (error) {
-        console.error("Generate Face Encoding Error:", error);
+        logger.error("Generate Face Encoding Error:", error);
         
         if (error.code === 'ECONNREFUSED') {
             return res.status(503).json({ 
@@ -438,10 +458,113 @@ const generateFaceEncoding = async (req, res) => {
     }
 };
 
+/**
+ * =========================
+ * SELF-ENROLL FACE (Student)
+ * =========================
+ * Enroll student's own face encoding using camera base64
+ */
+const enrollFace = async (req, res) => {
+    try {
+        const { capturedImage } = req.body;
+        const studentId = req.user.userId;
+
+        if (!capturedImage) {
+            return res.status(400).json({ 
+                message: "Captured image is required" 
+            });
+        }
+
+        // Find the student
+        const student = await Voter.findById(studentId);
+        if (!student) {
+            return res.status(404).json({ message: "Student not found" });
+        }
+
+        // Throw an error if student tries to double-register their face
+        if (student.faceRegistered) {
+            return res.status(400).json({ 
+                message: "Face has already been registered for this student" 
+            });
+        }
+
+        // Call Python Face Recognition API to generate encoding from capture
+        const faceApiUrl = process.env.FACE_RECOGNITION_API_URL || 'http://localhost:5001';
+        
+        try {
+            const response = await axios.post(
+                `${faceApiUrl}/encode-face`,
+                { image: capturedImage },
+                {
+                    timeout: 15000,
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                }
+            );
+
+            const { encoding } = response.data;
+
+            if (!encoding || !Array.isArray(encoding) || encoding.length !== 128) {
+                return res.status(400).json({ 
+                    message: "Could not generate a valid face encoding. Please capture clearly and try again." 
+                });
+            }
+
+            // Save the face encoding and details to student document
+            student.faceEncoding = encoding;
+            student.faceRegistered = true;
+            student.faceRegisteredAt = new Date();
+            student.faceEmbeddingAlgorithm = "dlib";
+            student.faceEmbeddingVersion = "dlib_face_recognition_resnet_model_v1";
+            student.photoUploaded = false; // Do NOT store the raw image
+            
+            await student.save();
+
+            res.status(200).json({
+                message: "Face registered successfully",
+                faceRegistered: true,
+                faceRegisteredAt: student.faceRegisteredAt,
+                student: {
+                    _id: student._id,
+                    name: student.name,
+                    email: student.email,
+                    faceRegistered: student.faceRegistered,
+                    faceRegisteredAt: student.faceRegisteredAt
+                }
+            });
+
+        } catch (apiError) {
+            logger.error("Face Recognition API Error (enroll):", apiError.message);
+            
+            if (apiError.code === 'ECONNREFUSED') {
+                return res.status(503).json({ 
+                    message: "Face recognition service unavailable. Please try again or contact support." 
+                });
+            }
+            
+            if (apiError.response?.data?.error) {
+                return res.status(400).json({
+                    message: apiError.response.data.error
+                });
+            }
+
+            return res.status(500).json({
+                message: "Failed to process face encoding from image"
+            });
+        }
+
+    } catch (error) {
+        logger.error("Self Enroll Face Error:", error);
+        res.status(500).json({ message: "Server error during face self-enrollment" });
+    }
+};
+
 module.exports = {
     uploadFaceEncoding,
     verifyFace,
     verifyFaceWithLiveness,
     checkFaceVerificationStatus,
-    generateFaceEncoding
+    generateFaceEncoding,
+    enrollFace
 };

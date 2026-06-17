@@ -3,10 +3,10 @@
     "version": "1.0.0",
     "main": "server.js",
     "scripts": {
-        "test": "jest --runInBand --testPathPattern=test/unit --collectCoverage",
-        "test:integration": "jest --runInBand --testPathPattern=test/integration",
-        "test:e2e": "jest --runInBand --testPathPattern=test/e2e",
-        "test:security": "jest --runInBand --testPathPattern=test/security",
+        "test": "jest --runInBand test/unit --collectCoverage",
+        "test:integration": "jest --runInBand test/integration",
+        "test:e2e": "jest --runInBand test/e2e",
+        "test:security": "jest --runInBand test/security",
         "test:load": "node test/load/loadTest.js"
     },
     "dependencies": {
@@ -27,9 +27,7 @@
         "passport": "^0.7.0",
         "passport-google-oauth20": "^2.0.0",
         "pdfkit": "^0.17.2",
-        "qrcode": "^1.5.4",
         "redis": "^4.6.5",
-        "speakeasy": "^2.0.0",
         "validator": "^13.15.26",
         "xlsx": "^0.18.5"
     },

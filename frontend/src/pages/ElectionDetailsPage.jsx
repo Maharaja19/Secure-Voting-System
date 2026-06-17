@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
-import { Calendar, Clock, Globe, Eye, BarChart2, Edit3 } from 'lucide-react';
+import { Calendar, Clock, Globe, Eye, BarChart2, Edit3, RefreshCw } from 'lucide-react';
 import { toast } from 'react-toastify';
 import styles from '../styles/Election.module.css';
 import CountdownTimer from '../components/CountdownTimer';
 import EditElectionForm from '../components/EditElectionForm';
+import RealTimeClock from '../components/RealTimeClock';
+import useElectionStatus from '../hooks/useElectionStatus';
+import { formatISTDateTime } from '../utils/timeUtilsFrontend';
+import ElectionTimeline from '../components/ElectionTimeline';
 
 const ElectionDetailsPage = () => {
     const { electionId } = useParams();
@@ -15,6 +19,7 @@ const ElectionDetailsPage = () => {
     const navigate = useNavigate();
     const [election, setElection] = useState(null);
     const [liveStats, setLiveStats] = useState(null);
+    const [liveStatsLastUpdated, setLiveStatsLastUpdated] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [editingElection, setEditingElection] = useState(null);
@@ -35,39 +40,40 @@ const ElectionDetailsPage = () => {
         fetchElection();
     }, [electionId]);
 
-    // Set up polling for live stats
-    useEffect(() => {
-        let pollingInterval;
-        
-        const fetchLiveStats = async () => {
-            try {
-                const response = await api.get(`/election/${electionId}/live-stats`);
-                setLiveStats(response.data);
-            } catch (err) {
-                console.error('Failed to fetch live stats:', err);
-                // Don't show error toast for live stats as it's not critical
-            }
-        };
-        
-        // Fetch immediately
-        fetchLiveStats();
-        
-        // Set up polling every 10 seconds
-        pollingInterval = setInterval(fetchLiveStats, 10000);
-        
-        // Clean up interval on unmount
-        return () => {
-            if (pollingInterval) {
-                clearInterval(pollingInterval);
-            }
-        };
+    // Phase 4: live stats — 15s polling with last-updated timestamp
+    const fetchLiveStats = useCallback(async () => {
+        try {
+            const response = await api.get(`/election/${electionId}/live-stats`);
+            setLiveStats(response.data);
+            setLiveStatsLastUpdated(new Date());
+        } catch (err) {
+            console.error('Failed to fetch live stats:', err);
+        }
     }, [electionId]);
+
+    useEffect(() => {
+        fetchLiveStats();
+        const pollingInterval = setInterval(fetchLiveStats, 15000); // Phase 4: 15s
+        return () => clearInterval(pollingInterval);
+    }, [fetchLiveStats]);
+
+    // Phase 3: Real-time status from hook (1-second client-side)
+    const { status: electionStatus, isTransitioning } = useElectionStatus(
+        election?.startTime,
+        election?.endTime,
+        election?.resultTime,
+        {
+            enabled: !!election,
+            onStatusChange: () => {
+                // Refetch live stats immediately on transition
+                fetchLiveStats();
+            },
+        }
+    );
 
     const canEditElection = (electionData) => {
         if (!electionData) return false;
-        const now = new Date();
-        const start = new Date(electionData.startTime);
-        return now < start;
+        return electionStatus === 'UPCOMING';
     };
 
     const handleEditElection = () => {
@@ -87,22 +93,10 @@ const ElectionDetailsPage = () => {
         navigate(`/election/${electionId}/results`);
     };
 
-    const formatDate = (dateString) => {
-        return new Date(dateString).toLocaleString();
-    };
+    const formatDate = (dateString) => formatISTDateTime(dateString);
 
-    const getElectionStatus = (electionData) => {
-        if (!electionData) return 'UNKNOWN';
-        const now = new Date();
-        const start = new Date(electionData.startTime);
-        const end = new Date(electionData.endTime);
-        const result = new Date(electionData.resultTime);
-
-        if (now < start) return 'UPCOMING';
-        if (now >= start && now <= end) return 'LIVE';
-        if (now > end && now < result) return 'ENDED';
-        return 'RESULT_PUBLISHED';
-    };
+    // getElectionStatus now uses the real-time hook value
+    const getElectionStatus = () => electionStatus || 'UNKNOWN';
 
     if (loading) {
         return (
@@ -183,7 +177,23 @@ const ElectionDetailsPage = () => {
                     </button>
                     <h1 style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>{election.name}</h1>
                     <p style={{ color: 'var(--text-secondary)' }}>Detailed information about this election</p>
+                    <div style={{ marginTop: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                        <RealTimeClock variant="full" showSeconds={true} />
+                        {isTransitioning && (
+                            <span style={{ fontSize: '0.75rem', color: 'var(--primary)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <RefreshCw size={12} className="spin" /> Status updating…
+                            </span>
+                        )}
+                    </div>
                 </div>
+
+                <ElectionTimeline
+                    role={role}
+                    currentStatus={electionStatus}
+                    startTime={election.startTime}
+                    endTime={election.endTime}
+                    resultTime={election.resultTime}
+                />
 
                 <div className="card">
                     <div style={{ marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -234,45 +244,42 @@ const ElectionDetailsPage = () => {
                             </div>
                         </div>
 
-                        {/* Status and Countdown Timers */}
+                        {/* Status and Countdown Timers (Phase 3: real-time via hook) */}
                         <div style={{ marginBottom: '2rem', padding: '1.5rem', background: 'var(--background)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)' }}>
                             <h3 style={{ marginBottom: '1rem', fontSize: '1.25rem' }}>Election Status</h3>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-                                <div style={{ padding: '0.5rem 1rem', borderRadius: 'var(--radius-full)', background: getElectionStatus(election) === 'UPCOMING' ? 'var(--primary-light)' : getElectionStatus(election) === 'LIVE' ? 'var(--success-bg)' : getElectionStatus(election) === 'ENDED' ? 'var(--warning-light)' : 'var(--success-bg)', color: getElectionStatus(election) === 'UPCOMING' ? 'var(--primary)' : getElectionStatus(election) === 'LIVE' ? 'var(--success)' : getElectionStatus(election) === 'ENDED' ? 'var(--warning)' : 'var(--success)', fontWeight: '600' }}>
-                                    {getElectionStatus(election)}
+                                <div style={{ padding: '0.5rem 1rem', borderRadius: 'var(--radius-full)', background: electionStatus === 'UPCOMING' ? 'var(--primary-light)' : electionStatus === 'ACTIVE' ? 'var(--success-bg)' : electionStatus === 'COMPLETED' ? 'var(--warning-light)' : 'var(--success-bg)', color: electionStatus === 'UPCOMING' ? 'var(--primary)' : electionStatus === 'ACTIVE' ? 'var(--success)' : electionStatus === 'COMPLETED' ? 'var(--warning)' : 'var(--success)', fontWeight: '600' }}>
+                                    {electionStatus}
                                 </div>
-                                {getElectionStatus(election) === 'UPCOMING' && (
-                                    <CountdownTimer
-                                        targetDate={election.startTime}
-                                        label="Until Start"
-                                    />
+                                {electionStatus === 'UPCOMING' && (
+                                    <CountdownTimer targetDate={election.startTime} phase="before" />
                                 )}
-                                {getElectionStatus(election) === 'LIVE' && (
-                                    <CountdownTimer
-                                        targetDate={election.endTime}
-                                        label="Time Remaining"
-                                    />
+                                {electionStatus === 'ACTIVE' && (
+                                    <CountdownTimer targetDate={election.endTime} phase="during" />
                                 )}
-                                {getElectionStatus(election) === 'ENDED' && (
-                                    <CountdownTimer
-                                        targetDate={election.resultTime}
-                                        label="Until Results"
-                                    />
+                                {electionStatus === 'COMPLETED' && (
+                                    <CountdownTimer targetDate={election.resultTime} label="Until Results" phase="before" />
                                 )}
-                                {getElectionStatus(election) === 'RESULT_PUBLISHED' && (
-                                    <div style={{ padding: '0.5rem 1rem', borderRadius: 'var(--radius-full)', background: 'var(--success-bg)', color: 'var(--success)', fontWeight: '600' }}>
-                                        Results Published
-                                    </div>
+                                {electionStatus === 'RESULT_PUBLISHED' && (
+                                    <CountdownTimer phase="after" />
                                 )}
                             </div>
                         </div>
 
-                        {/* Live Vote Statistics */}
+                        {/* Live Vote Statistics (Phase 4: 15s polling) */}
                         <div style={{ marginBottom: '2rem', padding: '1.5rem', background: 'var(--background)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)', position: 'relative' }}>
-                            <h3 style={{ marginBottom: '1rem', fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <BarChart2 size={20} style={{ color: 'var(--primary)' }} />
-                                Live Vote Statistics
-                            </h3>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                                <h3 style={{ fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
+                                    <BarChart2 size={20} style={{ color: 'var(--primary)' }} />
+                                    Live Vote Statistics
+                                </h3>
+                                {liveStatsLastUpdated && (
+                                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                        <RefreshCw size={10} />
+                                        {formatISTDateTime(liveStatsLastUpdated, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, year: undefined, month: undefined, day: undefined })}
+                                    </span>
+                                )}
+                            </div>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
                                 <div style={{ padding: '1rem', background: 'var(--surface)', borderRadius: 'var(--radius-md)', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
                                     <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: 'var(--primary-gradient)', opacity: 0.3 }}></div>
@@ -332,7 +339,7 @@ const ElectionDetailsPage = () => {
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', flexWrap: 'wrap' }}>
-                        {role === 'faculty' && getElectionStatus(election) === 'RESULT_PUBLISHED' && (
+                        {role === 'faculty' && electionStatus === 'RESULT_PUBLISHED' && (
                             <button
                                 className="btn btn-secondary"
                                 onClick={async () => {
@@ -381,7 +388,7 @@ const ElectionDetailsPage = () => {
                         <button
                             className="btn btn-primary"
                             onClick={handleViewResults}
-                            disabled={getElectionStatus(election) !== 'RESULT_PUBLISHED'}
+                            disabled={electionStatus !== 'RESULT_PUBLISHED'}
                         >
                             View Results
                         </button>

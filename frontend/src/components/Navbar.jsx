@@ -32,7 +32,7 @@ const Navbar = ({ role }) => {
                         <ShieldCheck size={20} />
                     </div>
                     <span style={{ fontWeight: 800, fontSize: '1.25rem', letterSpacing: '-0.02em', color: 'var(--text-main)' }}>
-                        {role === 'faculty' ? 'Admin Portal' : 'Voter Portal'}
+                        {role === 'faculty' ? 'Election Commissioner Portal' : 'Voter Portal'}
                     </span>
                 </div>
 

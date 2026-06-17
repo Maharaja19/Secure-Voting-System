@@ -1,28 +1,44 @@
 /**
- * Utility functions for time handling in Indian Standard Time (IST)
+ * Utility functions for time handling.
+ *
+ * ╔════════════════════════════════════════════════════════╗
+ * ║  TIMEZONE CONTRACT (Phase 8 — Timezone Audit)         ║
+ * ║  - All dates stored in MongoDB as UTC (Date objects)  ║
+ * ║  - Backend comparisons always use UTC via getUTCNow() ║
+ * ║  - IST formatting only for email/display output       ║
+ * ║  - Never store IST values; always convert before save ║
+ * ╚════════════════════════════════════════════════════════╝
  */
 
 /**
- * Get current time in Indian Standard Time (IST)
- * @returns {Date} Current time in IST
+ * Returns the current UTC instant as a JavaScript Date object.
+ * Use this for ALL timestamp comparisons in controllers and middleware.
+ * @returns {Date} Current UTC time
  */
-/**
- * Backend must always use UTC for logic
- */
-const getISTNow = () => {
-    // Get current UTC time
-    const now = new Date();
-    // Convert to IST by using the timezone offset
-    const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
-    const istTime = new Date(utc + (330 * 60000)); // IST is UTC+5:30 (330 minutes)
-    return istTime;
-};
+const getUTCNow = () => new Date();
 
 /**
- * Format date in Indian Standard Time (IST)
- * @param {Date|string} date - Date to format
- * @param {Object} options - Formatting options
- * @returns {string} Formatted date string in IST
+ * Explicit alias: normalise any date value to a UTC Date object.
+ * Useful for model field comparisons.
+ * @param {Date|string} date
+ * @returns {Date}
+ */
+const toUTC = (date) => (date instanceof Date ? date : new Date(date));
+
+/**
+ * Format a UTC date as an IST display string.
+ * @param {Date|string} date - UTC date value
+ * @param {Object}      options - Intl.DateTimeFormat options (merged with defaults)
+ * @returns {string} Human-readable IST string, e.g. "14 Jun 2026, 08:30 PM"
+ */
+const toIST = (date, options = {}) => formatISTDate(date, options);
+
+/**
+ * Format date in Indian Standard Time (IST) — for display and email only.
+ * NEVER store the result of this function in the database.
+ * @param {Date|string} date - UTC date to format
+ * @param {Object} options - Intl.DateTimeFormat options (merged with IST defaults)
+ * @returns {string} Formatted IST date string
  */
 const formatISTDate = (date, options = {}) => {
     const defaultOptions = {
@@ -33,12 +49,14 @@ const formatISTDate = (date, options = {}) => {
         hour: '2-digit',
         minute: '2-digit'
     };
-    
+
     const mergedOptions = { ...defaultOptions, ...options };
     return new Date(date).toLocaleString('en-IN', mergedOptions);
 };
 
 module.exports = {
-    getISTNow,
+    getUTCNow,
+    toUTC,
+    toIST,
     formatISTDate
-};
+};

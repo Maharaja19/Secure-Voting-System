@@ -65,11 +65,16 @@ const sanitizeObject = (obj) => {
   return result;
 };
 
+const shouldSkipQuerySanitization = (req) => {
+  const requestPath = req.originalUrl || req.path || '';
+  return requestPath.includes('/api/auth/google/callback');
+};
+
 const sanitizeMiddleware = (req, res, next) => {
   try {
     // Apply sanitization to all requests, excluding base64 image fields
     if (req.body) req.body = sanitizeObject(req.body);
-    if (req.query) req.query = sanitizeObject(req.query);
+    if (req.query && !shouldSkipQuerySanitization(req)) req.query = sanitizeObject(req.query);
     if (req.params) req.params = sanitizeObject(req.params);
 
     next();

@@ -6,6 +6,7 @@ import { Plus, Trash2, Save, FileText, Users, Calendar, CheckCircle } from 'luci
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import styles from '../styles/CreateElectionForm.module.css';
+import { istInputToUTC, getISTNowInput } from '../utils/timeUtilsFrontend';
 
 const CreateElectionForm = ({ onSuccess }) => {
     const [formData, setFormData] = useState({
@@ -15,10 +16,6 @@ const CreateElectionForm = ({ onSuccess }) => {
         endTime: '',
         resultTime: '',
     });
-
-    const toUTCISOString = (localDateTime) => {
-        return new Date(localDateTime).toISOString();
-    };
 
     const [posts, setPosts] = useState([{ postName: '', candidates: [''] }]);
     const [loading, setLoading] = useState(false);
@@ -113,9 +110,9 @@ const CreateElectionForm = ({ onSuccess }) => {
         try {
             await api.post('/election/create', {
             ...formData,
-            startTime: toUTCISOString(formData.startTime),
-            endTime: toUTCISOString(formData.endTime),
-            resultTime: toUTCISOString(formData.resultTime),
+            startTime: istInputToUTC(formData.startTime),
+            endTime: istInputToUTC(formData.endTime),
+            resultTime: istInputToUTC(formData.resultTime),
             posts: posts.map(p => ({
                 postName: p.postName,
                 candidates: p.candidates.map(c => ({ name: c.trim() }))
@@ -148,6 +145,8 @@ const CreateElectionForm = ({ onSuccess }) => {
         visible: { opacity: 1, y: 0 },
         exit: { opacity: 0, scale: 0.95 }
     };
+
+    const minDateTime = getISTNowInput();
 
     if (isSuccess) {
         return (
@@ -209,7 +208,7 @@ const CreateElectionForm = ({ onSuccess }) => {
                                 className={`form-input ${errors.name ? 'error' : ''}`}
                                 value={formData.name}
                                 onChange={e => setFormData({ ...formData, name: e.target.value })}
-                                placeholder="e.g. Annual Student Senate 2024"
+                                placeholder="e.g. Annual Senate Election 2024"
                             />
                         </div>
                         <div className="form-group">
@@ -226,15 +225,15 @@ const CreateElectionForm = ({ onSuccess }) => {
                     <div className={styles.grid} style={{ marginTop: '2rem' }}>
                         <div className="form-group">
                             <label className="form-label"><Calendar size={14} style={{ marginRight: '4px' }} /> VOTING COMMENCES</label>
-                            <input type="datetime-local" className="form-input" value={formData.startTime} onChange={e => setFormData({ ...formData, startTime: e.target.value })} />
+                            <input type="datetime-local" className="form-input" value={formData.startTime} min={minDateTime} onChange={e => setFormData({ ...formData, startTime: e.target.value })} />
                         </div>
                         <div className="form-group">
                             <label className="form-label"><Calendar size={14} style={{ marginRight: '4px' }} /> VOTING CONCLUDES</label>
-                            <input type="datetime-local" className="form-input" value={formData.endTime} onChange={e => setFormData({ ...formData, endTime: e.target.value })} />
+                            <input type="datetime-local" className="form-input" value={formData.endTime} min={formData.startTime || minDateTime} onChange={e => setFormData({ ...formData, endTime: e.target.value })} />
                         </div>
                         <div className="form-group">
                             <label className="form-label"><Calendar size={14} style={{ marginRight: '4px' }} /> RESULTS PUBLICATION</label>
-                            <input type="datetime-local" className="form-input" value={formData.resultTime} onChange={e => setFormData({ ...formData, resultTime: e.target.value })} />
+                            <input type="datetime-local" className="form-input" value={formData.resultTime} min={formData.endTime || minDateTime} onChange={e => setFormData({ ...formData, resultTime: e.target.value })} />
                         </div>
                     </div>
                 </section>

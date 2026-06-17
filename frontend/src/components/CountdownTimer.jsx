@@ -1,42 +1,61 @@
 import { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { Clock } from 'lucide-react';
+import { Clock, Timer, CheckCircle2 } from 'lucide-react';
 import styles from '../styles/Election.module.css';
+import { getRemainingTime } from '../utils/timeUtilsFrontend';
 
-const CountdownTimer = ({ targetDate, onComplete, label = "Time Remaining" }) => {
+/**
+ * CountdownTimer — Election-Phase-Aware Countdown
+ *
+ * Props:
+ *   targetDate   — The datetime to count down to (string | Date)
+ *   onComplete   — Callback fired when timer reaches zero
+ *   label        — Override display label (optional)
+ *   phase        — "before" | "during" | "after" | null
+ *                  "before" → "Starts In"  (upcoming election)
+ *                  "during" → "Ends In"    (live election, with urgency at < 30 min)
+ *                  "after"  → "Election Closed" (static badge, no countdown)
+ *                  null/undefined → use `label` prop
+ */
+const URGENCY_MINUTES = 30;
+const CRITICAL_MINUTES = 5;
+
+const CountdownTimer = ({ targetDate, onComplete, label, phase }) => {
     const [timeLeft, setTimeLeft] = useState(null);
     const [isComplete, setIsComplete] = useState(false);
 
-    useEffect(() => {
-        const calculateTimeLeft = () => {
-            const now = new Date();
-            const target = new Date(targetDate);
-            const difference = target - now;
+    // Determine display label from phase
+    const resolvedLabel = label ?? (
+        phase === 'before' ? 'Starts In' :
+        phase === 'during' ? 'Ends In' :
+        'Time Remaining'
+    );
 
-            if (difference <= 0) {
+    useEffect(() => {
+        // "after" phase — static, no interval needed
+        if (phase === 'after') {
+            setIsComplete(true);
+            return;
+        }
+
+        const calculateTimeLeft = () => {
+            const remaining = getRemainingTime(targetDate);
+            if (remaining.totalMs <= 0) {
                 setIsComplete(true);
                 if (onComplete) onComplete();
-                return { days: 0, hours: 0, minutes: 0, seconds: 0 };
+                return { days: 0, hours: 0, minutes: 0, seconds: 0, totalMs: 0 };
             }
-
-            const days = Math.floor(difference / (1000 * 60 * 60 * 24));
-            const hours = Math.floor((difference % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-            const minutes = Math.floor((difference % (1000 * 60 * 60)) / (1000 * 60));
-            const seconds = Math.floor((difference % (1000 * 60)) / 1000);
-
-            return { days, hours, minutes, seconds };
+            return remaining;
         };
 
-        // Calculate initial time
+        setIsComplete(false);
         setTimeLeft(calculateTimeLeft());
 
-        // Update every second
         const timer = setInterval(() => {
             const newTimeLeft = calculateTimeLeft();
             setTimeLeft(newTimeLeft);
-            
-            if (newTimeLeft.days === 0 && newTimeLeft.hours === 0 && 
-                newTimeLeft.minutes === 0 && newTimeLeft.seconds === 0) {
+
+            if (newTimeLeft.totalMs <= 0) {
                 setIsComplete(true);
                 if (onComplete) onComplete();
                 clearInterval(timer);
@@ -44,53 +63,131 @@ const CountdownTimer = ({ targetDate, onComplete, label = "Time Remaining" }) =>
         }, 1000);
 
         return () => clearInterval(timer);
-    }, [targetDate, onComplete]);
+    }, [targetDate, onComplete, phase]);
 
-    if (isComplete || !timeLeft) {
+    // ── Closed badge (phase="after" or timer complete for during/before) ───
+    if (isComplete || phase === 'after') {
         return (
-            <div className={styles.countdownComplete}>
-                <Clock size={16} />
-                <span>{label}: Complete</span>
+            <div
+                style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    padding: '0.5rem 1rem',
+                    borderRadius: 'var(--radius-full, 9999px)',
+                    background: 'rgba(107,114,128,0.12)',
+                    border: '1px solid rgba(107,114,128,0.25)',
+                    color: 'var(--text-secondary)',
+                    fontWeight: 700,
+                    fontSize: '0.875rem',
+                }}
+            >
+                <CheckCircle2 size={15} />
+                <span>Election Closed</span>
             </div>
         );
     }
 
-    const { days, hours, minutes, seconds } = timeLeft;
+    if (!timeLeft) return null;
+
+    const { days, hours, minutes, seconds, totalMs } = timeLeft;
+    const totalMinutesLeft = Math.floor(totalMs / 60000);
+    const isUrgent   = phase === 'during' && totalMinutesLeft < URGENCY_MINUTES;
+    const isCritical = phase === 'during' && totalMinutesLeft < CRITICAL_MINUTES;
+
+    const accentColor = isCritical ? '#ef4444' : isUrgent ? '#f59e0b' : 'var(--primary, #6366f1)';
+    const bgColor     = isCritical ? 'rgba(239,68,68,0.08)' : isUrgent ? 'rgba(245,158,11,0.08)' : 'transparent';
 
     return (
-        <div className={styles.countdownContainer}>
-            <div className={styles.countdownLabel}>
-                <Clock size={16} />
-                <span>{label}</span>
+        <div
+            className={styles.countdownContainer}
+            style={{
+                background: bgColor,
+                borderRadius: 'var(--radius-md)',
+                padding: (isUrgent || isCritical) ? '0.75rem 1rem' : undefined,
+                animation: isCritical ? 'urgencyPulse 1s ease-in-out infinite' : undefined,
+                transition: 'background 0.5s ease',
+            }}
+        >
+            {/* Label row */}
+            <div className={styles.countdownLabel} style={{ color: accentColor }}>
+                {isCritical ? (
+                    <Timer size={16} style={{ animation: 'spin 1s linear infinite' }} />
+                ) : (
+                    <Clock size={16} />
+                )}
+                <span style={{ fontWeight: 700 }}>{resolvedLabel}</span>
+                {isUrgent && (
+                    <span
+                        style={{
+                            fontSize: '0.65rem',
+                            fontWeight: 800,
+                            padding: '1px 6px',
+                            borderRadius: '4px',
+                            background: accentColor,
+                            color: '#fff',
+                            letterSpacing: '0.05em',
+                            textTransform: 'uppercase',
+                            marginLeft: '0.25rem',
+                        }}
+                    >
+                        {isCritical ? 'CRITICAL' : 'URGENT'}
+                    </span>
+                )}
             </div>
+
+            {/* Digit blocks */}
             <div className={styles.countdownValues}>
                 {days > 0 && (
-                    <div className={styles.countdownItem}>
-                        <div className={styles.countdownNumber}>{days}</div>
-                        <div className={styles.countdownUnit}>DAYS</div>
-                    </div>
+                    <DigitBlock value={days} unit="DAYS" color={accentColor} />
                 )}
-                <div className={styles.countdownItem}>
-                    <div className={styles.countdownNumber}>{hours.toString().padStart(2, '0')}</div>
-                    <div className={styles.countdownUnit}>HRS</div>
-                </div>
-                <div className={styles.countdownItem}>
-                    <div className={styles.countdownNumber}>{minutes.toString().padStart(2, '0')}</div>
-                    <div className={styles.countdownUnit}>MIN</div>
-                </div>
-                <div className={styles.countdownItem}>
-                    <div className={styles.countdownNumber}>{seconds.toString().padStart(2, '0')}</div>
-                    <div className={styles.countdownUnit}>SEC</div>
-                </div>
+                <DigitBlock value={hours.toString().padStart(2, '0')} unit="HRS" color={accentColor} />
+                <DigitBlock value={minutes.toString().padStart(2, '0')} unit="MIN" color={accentColor} />
+                <DigitBlock value={seconds.toString().padStart(2, '0')} unit="SEC" color={accentColor} />
             </div>
         </div>
     );
 };
 
+// ── Internal digit block ──────────────────────────────────────────────────────
+const DigitBlock = ({ value, unit, color }) => (
+    <div
+        className={styles.countdownItem}
+        style={{
+            borderColor: color,
+            background: `${color}10`,
+        }}
+    >
+        <div
+            className={styles.countdownNumber}
+            style={{
+                color,
+                fontFamily: "'DM Mono', 'Courier New', monospace",
+                fontWeight: 800,
+            }}
+        >
+            {value}
+        </div>
+        <div
+            className={styles.countdownUnit}
+            style={{ color, opacity: 0.7, fontSize: '0.6rem', fontWeight: 700 }}
+        >
+            {unit}
+        </div>
+    </div>
+);
+
+DigitBlock.propTypes = {
+    value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+    unit: PropTypes.string.isRequired,
+    color: PropTypes.string.isRequired,
+};
+
 CountdownTimer.propTypes = {
-    targetDate: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]).isRequired,
+    targetDate: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
     onComplete: PropTypes.func,
-    label: PropTypes.string
+    label: PropTypes.string,
+    phase: PropTypes.oneOf(['before', 'during', 'after']),
 };
 
 export default CountdownTimer;

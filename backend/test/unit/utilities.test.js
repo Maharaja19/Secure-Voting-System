@@ -1,6 +1,6 @@
 const generateOtp = require('../../utils/otpGenerator');
 const generateReferralCode = require('../../utils/referralCode');
-const { getISTNow, formatISTDate } = require('../../utils/timeUtils');
+const { getUTCNow, formatISTDate } = require('../../utils/timeUtils');
 const excelParser = require('../../utils/excelParser');
 const { sendOTPEmail, sendRegistrationEmail } = require('../../utils/emailService');
 const { sendOTPSMS } = require('../../utils/smsService');
@@ -45,8 +45,8 @@ describe('Utilities Unit Tests', () => {
   });
 
   describe('Time Utils', () => {
-    test('should return Indian Standard Time date object', () => {
-      const now = getISTNow();
+    test('should return a current Date object for backend comparisons', () => {
+      const now = getUTCNow();
       expect(now).toBeInstanceOf(Date);
     });
 

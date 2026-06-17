@@ -1,13 +1,15 @@
-const Student = require("../models/Student");
+const Voter = require("../models/Voter");
 const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
+const { getUTCNow } = require("../utils/timeUtils");
+const logger = require("../utils/logger");
 
 const otpMiddleware = async (req, res, next) => {
     try {
         const { otp, electionId } = req.body;
         const studentId = req.user?.userId;
 
-        console.log("OTP Middleware - Request received:", {
+        logger.debug("OTP Middleware - Request received:", {
             hasOtp: !!otp,
             otpType: typeof otp,
             otpValue: otp,
@@ -30,38 +32,38 @@ const otpMiddleware = async (req, res, next) => {
         try {
             // Ensure studentId is a valid ObjectId
             if (!mongoose.Types.ObjectId.isValid(studentId)) {
-                return res.status(400).json({ message: "Invalid student ID format" });
+                return res.status(400).json({ message: "Invalid voter ID format" });
             }
             if (!mongoose.Types.ObjectId.isValid(electionId)) {
                 return res.status(400).json({ message: "Invalid election ID format" });
             }
 
             // First, try to find student with both _id and electionId
-            student = await Student.findOne({
+            student = await Voter.findOne({
                 _id: new mongoose.Types.ObjectId(studentId),
                 electionId: new mongoose.Types.ObjectId(electionId)
             }).select('+otp +otpExpiry');
 
             // If not found, try just by _id (debugging purposes)
             if (!student) {
-                console.log("Student not found with both _id and electionId, trying with just _id");
-                student = await Student.findById(new mongoose.Types.ObjectId(studentId)).select('+otp');
+                logger.debug("Student not found with both _id and electionId, trying with just _id");
+                student = await Voter.findById(new mongoose.Types.ObjectId(studentId)).select('+otp');
                 if (student && student.electionId.toString() !== electionId) {
-                    console.log("Student found but electionId mismatch");
-                    console.log("Expected:", electionId);
-                    console.log("Actual:", student.electionId.toString());
+                    logger.debug("Student found but electionId mismatch");
+                    logger.debug("Expected:", electionId);
+                    logger.debug("Actual:", student.electionId.toString());
                 }
             }
         } catch (queryError) {
-            console.error("Database query error:", queryError);
-            console.error("Query error stack:", queryError.stack);
+            logger.error("Database query error:", queryError);
+            logger.error("Query error stack:", queryError.stack);
             return res.status(500).json({ 
-                message: "Database error while fetching student",
+                message: "Database error while fetching voter",
                 details: process.env.NODE_ENV === 'development' ? queryError.message : undefined
             });
         }
 
-        console.log("OTP Middleware - Student found:", {
+        logger.debug("OTP Middleware - Student found:", {
             studentId: student?._id,
             hasOtp: !!student?.otp,
             otpType: typeof student?.otp,
@@ -70,7 +72,7 @@ const otpMiddleware = async (req, res, next) => {
         });
 
         if (!student) {
-            return res.status(404).json({ message: "Student not found for this election" });
+            return res.status(404).json({ message: "Voter not found for this election" });
         }
 
         // 3️⃣ Check OTP already used
@@ -79,13 +81,13 @@ const otpMiddleware = async (req, res, next) => {
         }
 
         // 3.5️⃣ Check OTP expiry
-        if (student.otpExpiry && new Date() > student.otpExpiry) {
+        if (student.otpExpiry && getUTCNow() > student.otpExpiry) {
             return res.status(403).json({ message: "OTP has expired. Please request a new one by logging in again." });
         }
 
         // 4️⃣ Compare OTP - ensure student.otp exists
         if (!student.otp) {
-            return res.status(400).json({ message: "OTP not found for this student" });
+            return res.status(400).json({ message: "OTP not found for this voter" });
         }
 
         // Ensure OTP is a string (in case it comes as number)
@@ -93,7 +95,7 @@ const otpMiddleware = async (req, res, next) => {
         
         // Validate OTP format (6 digits)
         if (!/^\d{6}$/.test(otpString)) {
-            console.log("OTP format validation failed:", {
+            logger.debug("OTP format validation failed:", {
                 receivedOtp: otp,
                 processedOtp: otpString,
                 formatValid: /^\d{6}$/.test(otpString)
@@ -101,7 +103,7 @@ const otpMiddleware = async (req, res, next) => {
             return res.status(400).json({ message: "Invalid OTP format. OTP must be 6 digits" });
         }
 
-        console.log("OTP Validation - Comparing:", {
+        logger.debug("OTP Validation - Comparing:", {
             receivedOtp: otpString,
             storedOtp: student.otp.substring(0, 20) + '...', // Log first 20 chars for security
             otpLength: otpString.length,
@@ -112,14 +114,14 @@ const otpMiddleware = async (req, res, next) => {
         let isValid = false;
         try {
             isValid = await bcrypt.compare(otpString, student.otp);
-            console.log("OTP Comparison result:", isValid);
+            logger.debug("OTP Comparison result:", isValid);
         } catch (compareError) {
-            console.error("Bcrypt compare error:", compareError);
+            logger.error("Bcrypt compare error:", compareError);
             return res.status(500).json({ message: "Error validating OTP" });
         }
 
         if (!isValid) {
-            return res.status(401).json({ message: "Invalid OTP" });
+            return res.status(412).json({ message: "Invalid OTP" });
         }
 
         // 5️⃣ Attach student for next middleware/controller
@@ -127,8 +129,8 @@ const otpMiddleware = async (req, res, next) => {
 
         next();
     } catch (error) {
-        console.error("OTP Middleware Error:", error);
-        console.error("Error details:", {
+        logger.error("OTP Middleware Error:", error);
+        logger.error("Error details:", {
             message: error.message,
             stack: error.stack,
             studentId: req.user?.userId,
@@ -140,8 +142,8 @@ const otpMiddleware = async (req, res, next) => {
         });
         
         // Additional debugging
-        console.error("Request body:", req.body);
-        console.error("Request user:", req.user);
+        logger.error("Request body:", req.body);
+        logger.error("Request user:", req.user);
         
         res.status(500).json({ 
             message: "Server error during OTP validation",

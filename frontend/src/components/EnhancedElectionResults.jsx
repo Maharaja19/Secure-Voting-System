@@ -1,12 +1,16 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import api from '../services/api';
-import { Trophy, BarChart2, Award, Clock, Users, TrendingUp } from 'lucide-react';
+import { Trophy, BarChart2, Award, Clock, Users, TrendingUp, FileDown } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { motion, AnimatePresence, animate } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import styles from '../styles/Election.module.css';
 import CountdownTimer from './CountdownTimer';
 import { useAuth } from '../context/AuthContext';
+import useElectionStatus from '../hooks/useElectionStatus';
+import { formatISTDateTime } from '../utils/timeUtilsFrontend';
+
+const BACKEND_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 const CountUp = ({ to }) => {
     const nodeRef = useRef();
@@ -38,150 +42,89 @@ const EnhancedElectionResults = ({ electionId }) => {
     // Ref for the confetti container or trigger
     const resultsRef = useRef(null);
 
-    useEffect(() => {
-        const fetchResults = async () => {
-            try {
-                console.log('Fetching results for election:', electionId);
-                // First get election details to check status
-                const electionResponse = await api.get(`/election/${electionId}/status`);
-                console.log('Election status response:', electionResponse.data);
-                setElectionDetails(electionResponse.data);
+    // ── Core: fetch election details + resolve status ─────────────────────────
+    const fetchElectionData = useCallback(async () => {
+        try {
+            const electionResponse = await api.get(`/election/${electionId}/status`);
+            setElectionDetails(electionResponse.data);
+        } catch (err) {
+            console.error('Error fetching election:', err);
+            if (err.response?.status === 404) {
+                setError('Election not found.');
+            } else {
+                setError('Failed to load election details.');
+            }
+        } finally {
+            setLoading(false);
+        }
+    }, [electionId]);
 
-                const now = new Date();
-                const startTime = new Date(electionResponse.data.startTime);
-                const endTime = new Date(electionResponse.data.endTime);
-                const resultTime = new Date(electionResponse.data.resultTime);
-                
-                console.log('Time comparison:', {
-                    now: now.toISOString(),
-                    startTime: startTime.toISOString(),
-                    endTime: endTime.toISOString(),
-                    resultTime: resultTime.toISOString(),
-                    votingEnded: now > endTime,
-                    resultsPublished: now >= resultTime
-                });
-
-                // Determine election status
-                if (now < startTime) {
-                    console.log('Status: UPCOMING');
-                    setElectionStatus('UPCOMING');
-                } else if (now >= startTime && now <= endTime) {
-                    console.log('Status: LIVE');
-                    setElectionStatus('LIVE');
-                } else if (now > endTime && now < resultTime) {
-                    console.log('Status: COUNTDOWN');
-                    setElectionStatus('COUNTDOWN');
-                } else {
-                    console.log('Status: PUBLISHED - Fetching results...');
-                    setElectionStatus('PUBLISHED');
-                    // Try authenticated endpoint first, fall back to public endpoint
-                    let resultsResponse;
-                    try {
-                        // Try to get detailed analytics for faculty users to see voter participation
-                        if (role === 'faculty') {
-                            resultsResponse = await api.get(`/election/${electionId}/detailed-analytics`);
-                        } else {
-                            resultsResponse = await api.get(`/election/${electionId}/results`);
-                        }
-                        console.log('Successfully fetched from authenticated endpoint');
-                    } catch (authError) {
-                        console.error('Authenticated request failed:', authError);
-                        // If authenticated request fails, try the public endpoint
-                        if (authError.response?.status === 401 || authError.response?.status === 403) {
-                            try {
-                                resultsResponse = await api.get(`/election/${electionId}/published-results`);
-                                console.log('Successfully fetched from public endpoint');
-                            } catch (publicError) {
-                                console.error('Public endpoint also failed:', publicError);
-                                throw publicError; // Throw the public endpoint error to be caught by the outer catch block
-                            }
-                        } else {
-                            throw authError; // Re-throw if it's a different error
-                        }
-                    }
-                    console.log('Results data:', resultsResponse.data);
+    // Fetch results when status is RESULT_PUBLISHED
+    const fetchResults = useCallback(async () => {
+        try {
+            let resultsResponse;
+            if (role === 'faculty') {
+                resultsResponse = await api.get(`/election/${electionId}/detailed-analytics`);
+            } else {
+                resultsResponse = await api.get(`/election/${electionId}/results`);
+            }
+            setData(resultsResponse.data);
+            setElectionStatus('PUBLISHED');
+            triggerConfetti();
+        } catch (authError) {
+            if (authError.response?.status === 401 || authError.response?.status === 403) {
+                try {
+                    const resultsResponse = await api.get(`/election/${electionId}/published-results`);
                     setData(resultsResponse.data);
+                    setElectionStatus('PUBLISHED');
                     triggerConfetti();
-                }
-            } catch (err) {
-                console.error('Error fetching results:', err);
-                console.error('Error details:', {
-                    message: err.message,
-                    response: err.response?.data,
-                    status: err.response?.status
-                });
-                if (err.response && err.response.status === 403) {
-                    setError('Results are not published yet.');
-                } else if (err.response && err.response.status === 404) {
-                    setError('Election not found.');
-                } else {
+                } catch (publicError) {
                     setError('Failed to load results.');
                 }
-            } finally {
-                setLoading(false);
-                setElectionStatus(prevStatus => prevStatus === 'LOADING' ? 'UPCOMING' : prevStatus);
+            } else {
+                setError('Failed to load results.');
             }
-        };
+        }
+    }, [electionId, role]);
 
-        fetchResults();
+    useEffect(() => {
+        fetchElectionData();
+    }, [fetchElectionData]);
 
-        // Set up timer to update status periodically
-        const timer = setInterval(async () => {
-            if (electionDetails) {
-                const now = new Date();
-                const resultTime = new Date(electionDetails.resultTime);
-
-                // Check if it's time to publish results
-                if (now >= resultTime && electionStatus === 'COUNTDOWN') {
-                    try {
-                        setElectionStatus('PUBLISHED');
-                        // Try authenticated endpoint first, fall back to public endpoint
-                        let resultsResponse;
-                        try {
-                            // Try to get detailed analytics for faculty users to see voter participation
-                            if (role === 'faculty') {
-                                resultsResponse = await api.get(`/election/${electionId}/detailed-analytics`);
-                            } else {
-                                resultsResponse = await api.get(`/election/${electionId}/results`);
-                            }
-                        } catch (authError) {
-                            console.error('Authenticated request failed in timer:', authError);
-                            // If authenticated request fails, try the public endpoint
-                            if (authError.response?.status === 401 || authError.response?.status === 403) {
-                                try {
-                                    resultsResponse = await api.get(`/election/${electionId}/published-results`);
-                                    console.log('Successfully fetched from public endpoint in timer');
-                                } catch (publicError) {
-                                    console.error('Public endpoint also failed in timer:', publicError);
-                                    setError('Failed to load results.');
-                                    return;
-                                }
-                            } else {
-                                setError('Failed to load results.');
-                                console.error('Error fetching results after timer:', authError);
-                                return;
-                            }
-                        }
-                        setData(resultsResponse.data);
-                        triggerConfetti();
-                    } catch (err) {
-                        setError('Failed to load results.');
-                        console.error('Error fetching results after timer:', err);
-                    }
-                } else if (electionStatus === 'PUBLISHED' && role === 'faculty') {
-                    // For published results, continue polling for detailed analytics updates
-                    try {
-                        const resultsResponse = await api.get(`/election/${electionId}/detailed-analytics`);
-                        setData(resultsResponse.data);
-                    } catch (err) {
-                        console.error('Error refreshing detailed analytics:', err);
-                    }
+    // Phase 7: real-time status via hook — fires fetchResults the INSTANT resultTime passes
+    const { status: rtStatus } = useElectionStatus(
+        electionDetails?.startTime,
+        electionDetails?.endTime,
+        electionDetails?.resultTime,
+        {
+            enabled: !!electionDetails,
+            onStatusChange: (newStatus, prevStatus) => {
+                if (newStatus === 'RESULT_PUBLISHED' && electionStatus !== 'PUBLISHED') {
+                    fetchResults();
                 }
-            }
-        }, 10000); // Poll every 10 seconds for updates when results are published
+                // Refresh faculty analytics if already published
+                if (newStatus === 'RESULT_PUBLISHED' && electionStatus === 'PUBLISHED' && role === 'faculty') {
+                    fetchResults();
+                }
+            },
+        }
+    );
 
-        return () => clearInterval(timer);
-    }, [electionId, electionDetails, electionStatus]);
+    // Map rtStatus to local display state (only once, on first real-time computation)
+    useEffect(() => {
+        if (!electionDetails || electionStatus !== 'LOADING') return;
+        if (rtStatus === 'UPCOMING') { setElectionStatus('UPCOMING'); setLoading(false); }
+        else if (rtStatus === 'ACTIVE') { setElectionStatus('ACTIVE'); setLoading(false); }
+        else if (rtStatus === 'COMPLETED') { setElectionStatus('COUNTDOWN'); setLoading(false); }
+        else if (rtStatus === 'RESULT_PUBLISHED') { fetchResults(); }
+    }, [rtStatus, electionDetails, electionStatus, fetchResults]);
+
+    // Phase 7: For already-PUBLISHED state, poll faculty analytics every 30s
+    useEffect(() => {
+        if (electionStatus !== 'PUBLISHED' || role !== 'faculty') return;
+        const interval = setInterval(fetchResults, 30000);
+        return () => clearInterval(interval);
+    }, [electionStatus, role, fetchResults]);
 
     const triggerConfetti = () => {
         if (!showConfetti) {
@@ -258,6 +201,7 @@ const EnhancedElectionResults = ({ electionId }) => {
                     <CountdownTimer
                         targetDate={electionDetails.resultTime}
                         label="Until Results"
+                        phase="before"
                     />
                 </div>
     
@@ -334,7 +278,7 @@ const EnhancedElectionResults = ({ electionId }) => {
                     <div className={styles.statCard}>
                         <Clock size={32} className={styles.statIcon} />
                         <h3>Starts At</h3>
-                        <p style={{ fontSize: '0.9rem' }}>{new Date(electionDetails.startTime).toLocaleString()}</p>
+                        <p style={{ fontSize: '0.9rem' }}>{formatISTDateTime(electionDetails.startTime)}</p>
                     </div>
                     <div className={styles.statCard}>
                         <Users size={32} className={styles.statIcon} />
@@ -347,7 +291,7 @@ const EnhancedElectionResults = ({ electionId }) => {
     }
 
     // Show live election details
-    if (electionStatus === 'LIVE' && electionDetails) {
+    if (electionStatus === 'ACTIVE' && electionDetails) {
         return (
             <motion.div
                 initial={{ opacity: 0 }}
@@ -403,7 +347,7 @@ const EnhancedElectionResults = ({ electionId }) => {
                     <div className={styles.statCard}>
                         <Clock size={32} className={styles.statIcon} />
                         <h3>Ends At</h3>
-                        <p style={{ fontSize: '0.9rem' }}>{new Date(electionDetails.endTime).toLocaleString()}</p>
+                        <p style={{ fontSize: '0.9rem' }}>{formatISTDateTime(electionDetails.endTime)}</p>
                     </div>
                     <div className={styles.statCard}>
                         <Users size={32} className={styles.statIcon} />
@@ -447,6 +391,22 @@ const EnhancedElectionResults = ({ electionId }) => {
                     >
                         Official Election Declaration
                     </motion.p>
+                </div>
+
+                {/* Thank You Banner */}
+                <div style={{
+                    background: 'var(--primary-gradient-subtle)',
+                    border: '1px solid var(--primary)',
+                    borderRadius: '16px',
+                    padding: '1.5rem',
+                    textAlign: 'center',
+                    marginBottom: '2rem',
+                    boxShadow: 'var(--shadow-sm)'
+                }}>
+                    <h3 style={{ margin: '0 0 0.5rem 0', fontWeight: 800, color: 'var(--primary)' }}>Thank You for Participating!</h3>
+                    <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.95rem', fontWeight: 500 }}>
+                        Your participation makes our campus democracy stronger. Every vote was verified and recorded securely.
+                    </p>
                 </div>
 
                 {/* Voter Statistics for Faculty */}
@@ -509,6 +469,40 @@ const EnhancedElectionResults = ({ electionId }) => {
                                 <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Did Not Vote</div>
                             </div>
                         </div>
+                    </div>
+                )}
+
+                {/* Download Report Button — shown when report file is ready */}
+                {data.reportPath && data.reportGenerated && (
+                    <div style={{
+                        marginBottom: '2rem',
+                        padding: '1rem 1.5rem',
+                        background: 'var(--background)',
+                        borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--border)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '1rem',
+                        flexWrap: 'wrap'
+                    }}>
+                        <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: '0.25rem' }}>
+                                Official Election Report
+                            </div>
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
+                                backend{data.reportPath}
+                            </div>
+                        </div>
+                        <a
+                            href={`${BACKEND_URL}${data.reportPath}`}
+                            download
+                            className="btn btn-primary"
+                            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', textDecoration: 'none', flexShrink: 0 }}
+                        >
+                            <FileDown size={18} />
+                            Download PDF Report
+                        </a>
                     </div>
                 )}
 

@@ -38,10 +38,10 @@ const LandingPage = () => {
                         </motion.p>
                         <motion.div variants={itemVariants} className={styles.heroButtons}>
                             <Link to="/login/student" className="btn btn-primary btn-large" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                                <GraduationCap size={20} /> Student Portal <ArrowRight size={16} />
+                                <GraduationCap size={20} /> Voter Portal <ArrowRight size={16} />
                             </Link>
                             <Link to="/login/faculty" className="btn btn-outline btn-large" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                                <School size={20} /> Faculty Administration
+                                <School size={20} /> Election Commissioner Administration
                             </Link>
                         </motion.div>
                     </motion.div>
@@ -71,7 +71,7 @@ const LandingPage = () => {
                                 <Shield size={32} />
                             </div>
                             <h3>Unrivaled Security</h3>
-                            <p>Multi-layer encryption and student domain verification ensure every vote is authentic and immutable.</p>
+                            <p>Multi-layer encryption and voter domain verification ensure every vote is authentic and immutable.</p>
                         </motion.div>
                         <motion.div variants={itemVariants} className={styles.featureCard}>
                             <div className={styles.featureIcon}>

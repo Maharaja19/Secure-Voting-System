@@ -14,7 +14,10 @@ const {
     generateReport,
     getLiveStats,
     getDetailedAnalytics,
-    getElectionStatusWithVotingStatus
+    getElectionStatusWithVotingStatus,
+    getOtpStatus,
+    getFaceStatus,
+    verifyOtpOnly
 } = require("../controllers/electionController");
 
 const authMiddleware = require("../middleware/authMiddleware");
@@ -63,6 +66,14 @@ router.post(
     timeMiddleware,
     otpMiddleware,
     batchVote
+);
+
+// Verify OTP pre-biometric matching
+router.post(
+    "/verify-otp",
+    authMiddleware,
+    roleCheck(["student"]),
+    verifyOtpOnly
 );
 
 // Check election status
@@ -132,6 +143,22 @@ router.get(
     "/:electionId/live-stats",
     authMiddleware,
     getLiveStats
+);
+
+// Phase 5: Get OTP expiry status (student only)
+router.get(
+    "/:electionId/otp-status",
+    authMiddleware,
+    roleCheck(["student"]),
+    getOtpStatus
+);
+
+// Phase 6: Get face verification session status (student only)
+router.get(
+    "/:electionId/face-status",
+    authMiddleware,
+    roleCheck(["student"]),
+    getFaceStatus
 );
 
 // Get detailed analytics (for faculty/admin)

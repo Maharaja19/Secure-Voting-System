@@ -25,7 +25,7 @@ const getContentSecurityPolicy = () => {
       baseUri: ["'self'"],
       formAction: ["'self'"],
       frameAncestors: ["'none'"],  // Prevent embedding
-      upgradeInsecureRequests: isProduction,  // Upgrade HTTP to HTTPS
+      upgradeInsecureRequests: isProduction ? [] : null,  // Upgrade HTTP to HTTPS
     },
   };
 };

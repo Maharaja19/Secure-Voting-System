@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const logger = require("../utils/logger");
 
 const ElectionSchema = new mongoose.Schema({
     name: {
@@ -62,12 +63,47 @@ const ElectionSchema = new mongoose.Schema({
     resultsEmailSent: {
         type: Boolean,
         default: false
-    },
-    status: {
-        type: String,
-        enum: ['UPCOMING', 'LIVE', 'COMPLETED', 'RESULT_PUBLISHED'],
-        default: 'UPCOMING'
     }
 }, { timestamps: true });
+
+ElectionSchema.pre('save', function(next) {
+    logger.debug(`\n[FORENSIC LOG - SAVE] ELECTION WRITE DETECTED`);
+    logger.debug(`Timestamp: ${new Date().toISOString()}`);
+    logger.debug(`Document ID: ${this._id}`);
+    logger.debug(`Modified fields: ${this.modifiedPaths().join(', ')}`);
+    logger.debug(`Caller Stack:`, new Error().stack);
+    logger.debug(`===================================\n`);
+    next();
+});
+
+ElectionSchema.pre('findOneAndUpdate', function(next) {
+    logger.debug(`\n[FORENSIC LOG - findOneAndUpdate] ELECTION WRITE DETECTED`);
+    logger.debug(`Timestamp: ${new Date().toISOString()}`);
+    logger.debug(`Query: ${JSON.stringify(this.getQuery())}`);
+    logger.debug(`Update payload: ${JSON.stringify(this.getUpdate())}`);
+    logger.debug(`Caller Stack:`, new Error().stack);
+    logger.debug(`===================================\n`);
+    next();
+});
+
+ElectionSchema.pre('updateOne', function(next) {
+    logger.debug(`\n[FORENSIC LOG - updateOne] ELECTION WRITE DETECTED`);
+    logger.debug(`Timestamp: ${new Date().toISOString()}`);
+    logger.debug(`Query: ${JSON.stringify(this.getQuery())}`);
+    logger.debug(`Update payload: ${JSON.stringify(this.getUpdate())}`);
+    logger.debug(`Caller Stack:`, new Error().stack);
+    logger.debug(`===================================\n`);
+    next();
+});
+
+ElectionSchema.pre('updateMany', function(next) {
+    logger.debug(`\n[FORENSIC LOG - updateMany] ELECTION WRITE DETECTED`);
+    logger.debug(`Timestamp: ${new Date().toISOString()}`);
+    logger.debug(`Query: ${JSON.stringify(this.getQuery())}`);
+    logger.debug(`Update payload: ${JSON.stringify(this.getUpdate())}`);
+    logger.debug(`Caller Stack:`, new Error().stack);
+    logger.debug(`===================================\n`);
+    next();
+});
 
 module.exports = mongoose.model("Election", ElectionSchema);

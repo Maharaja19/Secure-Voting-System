@@ -1,4 +1,4 @@
-const Student = require("../models/Student");
+const Voter = require("../models/Voter");
 const Election = require("../models/Election");
 const mongoose = require("mongoose");
 const generateOtp = require("../utils/otpGenerator");
@@ -42,7 +42,7 @@ const getVoters = async (req, res) => {
         }
 
         // Get voters
-        const voters = await Student.find(query)
+        const voters = await Voter.find(query)
             .select('-otp')
             .sort({ createdAt: -1 });
 
@@ -106,7 +106,7 @@ const addVoter = async (req, res) => {
         }
 
         // Check if voter already exists for this election
-        const existingVoter = await Student.findOne({ 
+        const existingVoter = await Voter.findOne({ 
             email, 
             electionId 
         });
@@ -119,7 +119,7 @@ const addVoter = async (req, res) => {
         const { otp, hashedOtp } = await generateOtp();
         
         // Create new voter
-        const voter = await Student.create({
+        const voter = await Voter.create({
             name,
             email,
             rollNumber,
@@ -167,7 +167,7 @@ const updateVoter = async (req, res) => {
         }
 
         // Find the voter
-        const voter = await Student.findById(voterId);
+        const voter = await Voter.findById(voterId);
         
         if (!voter) {
             return res.status(404).json({ message: "Voter not found" });
@@ -185,7 +185,7 @@ const updateVoter = async (req, res) => {
 
         // Check if another voter with same email exists for this election
         if (email !== voter.email) {
-            const existingVoter = await Student.findOne({ 
+            const existingVoter = await Voter.findOne({ 
                 email, 
                 electionId: voter.electionId 
             });
@@ -236,7 +236,7 @@ const deleteVoter = async (req, res) => {
         }
 
         // Find the voter
-        const voter = await Student.findById(voterId);
+        const voter = await Voter.findById(voterId);
         
         if (!voter) {
             return res.status(404).json({ message: "Voter not found" });
@@ -253,7 +253,7 @@ const deleteVoter = async (req, res) => {
         }
 
         // Delete voter
-        await Student.findByIdAndDelete(voterId);
+        await Voter.findByIdAndDelete(voterId);
 
         res.status(200).json({
             message: "Voter deleted successfully"
@@ -288,7 +288,7 @@ const deleteVoters = async (req, res) => {
         }
 
         // Find voters and check permissions
-        const voters = await Student.find({
+        const voters = await Voter.find({
             _id: { $in: voterIds }
         });
 
@@ -311,7 +311,7 @@ const deleteVoters = async (req, res) => {
         }
 
         // Delete voters
-        await Student.deleteMany({ _id: { $in: voterIds } });
+        await Voter.deleteMany({ _id: { $in: voterIds } });
 
         res.status(200).json({
             message: `${voterIds.length} voter(s) deleted successfully`

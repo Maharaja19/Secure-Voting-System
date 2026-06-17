@@ -14,13 +14,18 @@ const VoterManagement = () => {
     const [loadingElections, setLoadingElections] = useState(false);
     const [pollingInterval, setPollingInterval] = useState(null);
     
+    // Pagination states
+    const [currentPage, setCurrentPage] = useState(1);
+    const votersPerPage = 10;
+    
     // Form states
     const [showAddForm, setShowAddForm] = useState(false);
     const [editingVoter, setEditingVoter] = useState(null);
     const [formData, setFormData] = useState({
         name: '',
         email: '',
-        rollNumber: ''
+        rollNumber: '',
+        phone: ''
     });
 
     // Cleanup on unmount
@@ -39,13 +44,14 @@ const VoterManagement = () => {
 
     // Filter voters when search term or voters change
     useEffect(() => {
+        setCurrentPage(1); // Reset page on filter
         if (!searchTerm) {
             setFilteredVoters(voters);
         } else {
             const filtered = voters.filter(voter => 
                 voter.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                 voter.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                voter.rollNumber.toLowerCase().includes(searchTerm.toLowerCase())
+                (voter.rollNumber && voter.rollNumber.toLowerCase().includes(searchTerm.toLowerCase()))
             );
             setFilteredVoters(filtered);
         }
@@ -136,7 +142,8 @@ const VoterManagement = () => {
         setFormData({
             name: '',
             email: '',
-            rollNumber: ''
+            rollNumber: '',
+            phone: ''
         });
         setShowAddForm(false);
         setEditingVoter(null);
@@ -154,7 +161,8 @@ const VoterManagement = () => {
                 electionId: selectedElection,
                 name: formData.name,
                 email: formData.email,
-                rollNumber: formData.rollNumber
+                rollNumber: formData.rollNumber,
+                phone: formData.phone
             });
 
             toast.success(response.data.message);
@@ -174,7 +182,8 @@ const VoterManagement = () => {
             const response = await api.put(`/voters/${editingVoter._id}`, {
                 name: formData.name,
                 email: formData.email,
-                rollNumber: formData.rollNumber
+                rollNumber: formData.rollNumber,
+                phone: formData.phone
             });
 
             toast.success(response.data.message);
@@ -206,7 +215,8 @@ const VoterManagement = () => {
         setFormData({
             name: voter.name,
             email: voter.email,
-            rollNumber: voter.rollNumber
+            rollNumber: voter.rollNumber || voter.rollNo || '',
+            phone: voter.phone || ''
         });
         setShowAddForm(true);
     };
@@ -215,6 +225,23 @@ const VoterManagement = () => {
         resetForm();
         setShowAddForm(true);
     };
+
+    // Helper for Search Term Highlighting
+    const highlightMatch = (text, search) => {
+        if (!text) return '';
+        if (!search) return text;
+        const regex = new RegExp(`(${search.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')})`, 'gi');
+        const parts = text.split(regex);
+        return parts.map((part, index) => 
+            regex.test(part) ? <mark key={index} style={{ backgroundColor: '#fef08a', color: '#1e293b', padding: '0 2px', borderRadius: '2px' }}>{part}</mark> : part
+        );
+    };
+
+    // Pagination calculations
+    const indexOfLastVoter = currentPage * votersPerPage;
+    const indexOfFirstVoter = indexOfLastVoter - votersPerPage;
+    const currentVoters = filteredVoters.slice(indexOfFirstVoter, indexOfLastVoter);
+    const totalPages = Math.ceil(filteredVoters.length / votersPerPage);
 
     return (
         <div className={styles.sectionHeader}>
@@ -252,9 +279,9 @@ const VoterManagement = () => {
             {selectedElection && (
                 <>
                     {/* Controls */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                            <div className="form-group" style={{ flex: 1, minWidth: '300px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+                        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flex: 1, minWidth: '280px' }}>
+                            <div className="form-group" style={{ flex: 1, margin: 0 }}>
                                 <div className="input-with-icon">
                                     <Search size={18} />
                                     <input
@@ -271,6 +298,7 @@ const VoterManagement = () => {
                                 className="btn btn-outline"
                                 onClick={() => fetchVoters(selectedElection)}
                                 disabled={loading}
+                                style={{ height: '44px', width: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                             >
                                 <RefreshCw size={18} className={loading ? 'spin' : ''} />
                             </button>
@@ -287,11 +315,11 @@ const VoterManagement = () => {
 
                     {/* Add/Edit Form */}
                     {showAddForm && (
-                        <div className="card" style={{ marginBottom: '1rem' }}>
-                            <h3>{editingVoter ? 'Edit Voter' : 'Add New Voter'}</h3>
+                        <div className="card" style={{ marginBottom: '1.5rem', animation: 'fadeIn var(--transition-base)' }}>
+                            <h3 style={{ marginBottom: '1rem', fontWeight: 700 }}>{editingVoter ? 'Edit Voter' : 'Add New Voter'}</h3>
                             <form onSubmit={editingVoter ? handleUpdateVoter : handleAddVoter}>
-                                <div className="form-row">
-                                    <div className="form-group">
+                                <div className="form-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+                                    <div className="form-group" style={{ margin: 0 }}>
                                         <label className="form-label">Name</label>
                                         <input
                                             type="text"
@@ -303,7 +331,7 @@ const VoterManagement = () => {
                                         />
                                     </div>
                                     
-                                    <div className="form-group">
+                                    <div className="form-group" style={{ margin: 0 }}>
                                         <label className="form-label">Email</label>
                                         <input
                                             type="email"
@@ -315,7 +343,7 @@ const VoterManagement = () => {
                                         />
                                     </div>
                                     
-                                    <div className="form-group">
+                                    <div className="form-group" style={{ margin: 0 }}>
                                         <label className="form-label">Roll Number</label>
                                         <input
                                             type="text"
@@ -326,9 +354,21 @@ const VoterManagement = () => {
                                             required
                                         />
                                     </div>
+
+                                    <div className="form-group" style={{ margin: 0 }}>
+                                        <label className="form-label">Phone Number</label>
+                                        <input
+                                            type="text"
+                                            name="phone"
+                                            className="form-input"
+                                            value={formData.phone}
+                                            onChange={handleInputChange}
+                                            required
+                                        />
+                                    </div>
                                 </div>
                                 
-                                <div className="form-actions">
+                                <div className="form-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
                                     <button type="button" className="btn btn-outline" onClick={resetForm}>
                                         Cancel
                                     </button>
@@ -341,19 +381,19 @@ const VoterManagement = () => {
                     )}
 
                     {/* Voters Table */}
-                    <div className="card">
+                    <div className="card" style={{ padding: '1.5rem 0' }}>
                         {loading ? (
-                            <div className="loading-container">
-                                <div className="spinner-large"></div>
-                                <p>Loading voters...</p>
+                            <div className="loading-container" style={{ padding: '3rem 0', textAlign: 'center' }}>
+                                <div className="spinner-large" style={{ margin: '0 auto 1rem' }}></div>
+                                <p style={{ color: 'var(--text-secondary)' }}>Loading voters...</p>
                             </div>
                         ) : filteredVoters.length === 0 ? (
-                            <div className="empty-state">
-                                <div className="empty-state-icon">
+                            <div className="empty-state" style={{ padding: '3rem 1.5rem', textAlign: 'center' }}>
+                                <div className="empty-state-icon" style={{ marginBottom: '1rem', color: 'var(--text-muted)' }}>
                                     <Users size={48} />
                                 </div>
-                                <h3>No Voters Found</h3>
-                                <p>{searchTerm ? 'No voters match your search criteria.' : 'No voters have been added to this election yet.'}</p>
+                                <h3 style={{ marginBottom: '0.5rem', fontWeight: 700 }}>No Voters Found</h3>
+                                <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>{searchTerm ? 'No voters match your search criteria.' : 'No voters have been added to this election yet.'}</p>
                                 {!searchTerm && (
                                     <button className="btn btn-primary" onClick={startAddVoter}>
                                         Add Your First Voter
@@ -362,38 +402,47 @@ const VoterManagement = () => {
                             </div>
                         ) : (
                             <>
-                                <div style={{ marginBottom: '1rem', color: 'var(--text-secondary)' }}>
-                                    Showing {filteredVoters.length} of {voters.length} voters
+                                <div style={{ padding: '0 1.5rem', marginBottom: '1rem', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                                    Showing {indexOfFirstVoter + 1}-{Math.min(indexOfLastVoter, filteredVoters.length)} of {filteredVoters.length} voters
                                 </div>
                                 
-                                <div className="table-responsive">
-                                    <table className="table">
-                                        <thead>
+                                <div className="table-responsive" style={{ maxHeight: '480px', overflowY: 'auto', position: 'relative' }}>
+                                    <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+                                        <thead style={{ position: 'sticky', top: 0, backgroundColor: 'var(--surface)', zIndex: 10, boxShadow: 'inset 0 -1px 0 var(--border)' }}>
                                             <tr>
-                                                <th>Name</th>
-                                                <th>Email</th>
-                                                <th>Roll Number</th>
-                                                <th>Status</th>
-                                                <th>Actions</th>
+                                                <th style={{ padding: '1rem 1.5rem', textAlign: 'left' }}>Name</th>
+                                                <th style={{ padding: '1rem 1.5rem', textAlign: 'left' }}>Email</th>
+                                                <th style={{ padding: '1rem 1.5rem', textAlign: 'left' }}>Roll Number</th>
+                                                <th style={{ padding: '1rem 1.5rem', textAlign: 'left' }}>Phone</th>
+                                                <th style={{ padding: '1rem 1.5rem', textAlign: 'left' }}>Status</th>
+                                                <th style={{ padding: '1rem 1.5rem', textAlign: 'left' }}>Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {filteredVoters.map(voter => (
-                                                <tr key={voter._id}>
-                                                    <td>{voter.name}</td>
-                                                    <td>{voter.email}</td>
-                                                    <td>{voter.rollNumber}</td>
-                                                    <td>
-                                                        <span className={`status-badge ${voter.hasVoted ? 'completed' : 'upcoming'}`}>
-                                                            {voter.hasVoted ? 'Voted' : 'Not Voted'}
-                                                        </span>
+                                            {currentVoters.map(voter => (
+                                                <tr key={voter._id} style={{ borderBottom: '1px solid var(--border)', transition: 'background-color 0.2s' }}>
+                                                    <td style={{ padding: '1rem 1.5rem' }}>{highlightMatch(voter.name, searchTerm)}</td>
+                                                    <td style={{ padding: '1rem 1.5rem' }}>{highlightMatch(voter.email, searchTerm)}</td>
+                                                    <td style={{ padding: '1rem 1.5rem' }}>{highlightMatch(voter.rollNumber || voter.rollNo, searchTerm)}</td>
+                                                    <td style={{ padding: '1rem 1.5rem' }}>{voter.phone || 'N/A'}</td>
+                                                    <td style={{ padding: '1rem 1.5rem' }}>
+                                                        {voter.hasVoted ? (
+                                                            <span className="status-badge" style={{ backgroundColor: 'rgba(16, 185, 129, 0.15)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '0.25rem 0.75rem', borderRadius: '9999px', fontSize: '0.75rem', fontWeight: 'bold' }}>
+                                                                Voted
+                                                            </span>
+                                                        ) : (
+                                                            <span className="status-badge" style={{ backgroundColor: 'rgba(148, 163, 184, 0.1)', color: '#94a3b8', border: '1px solid rgba(148, 163, 184, 0.3)', padding: '0.25rem 0.75rem', borderRadius: '9999px', fontSize: '0.75rem', fontWeight: 'bold' }}>
+                                                                Not Voted
+                                                            </span>
+                                                        )}
                                                     </td>
-                                                    <td>
+                                                    <td style={{ padding: '1rem 1.5rem' }}>
                                                         <div style={{ display: 'flex', gap: '0.5rem' }}>
                                                             <button
                                                                 className="btn btn-sm btn-outline"
                                                                 onClick={() => startEditVoter(voter)}
                                                                 title="Edit"
+                                                                style={{ padding: '0.35rem' }}
                                                             >
                                                                 <Edit size={16} />
                                                             </button>
@@ -401,6 +450,7 @@ const VoterManagement = () => {
                                                                 className="btn btn-sm btn-danger"
                                                                 onClick={() => handleDeleteVoter(voter._id)}
                                                                 title="Delete"
+                                                                style={{ padding: '0.35rem', backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.2)' }}
                                                             >
                                                                 <Trash2 size={16} />
                                                             </button>
@@ -411,6 +461,29 @@ const VoterManagement = () => {
                                         </tbody>
                                     </table>
                                 </div>
+
+                                {/* Pagination Controls */}
+                                {totalPages > 1 && (
+                                    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '1rem', marginTop: '1.5rem', padding: '0 1.5rem' }}>
+                                        <button 
+                                            className="btn btn-sm btn-outline"
+                                            onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                                            disabled={currentPage === 1}
+                                        >
+                                            Previous
+                                        </button>
+                                        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                                            Page {currentPage} of {totalPages}
+                                        </span>
+                                        <button 
+                                            className="btn btn-sm btn-outline"
+                                            onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                                            disabled={currentPage === totalPages}
+                                        >
+                                            Next
+                                        </button>
+                                    </div>
+                                )}
                             </>
                         )}
                     </div>

@@ -1,5 +1,5 @@
 const passport = require("passport");
-const Faculty = require("../models/Faculty");
+const ElectionCommissioner = require("../models/ElectionCommissioner");
 const GoogleStrategy = require("passport-google-oauth20").Strategy;
 
 if (
@@ -22,10 +22,10 @@ if (
 
           const email = profile.emails[0].value;
 
-          let faculty = await Faculty.findOne({ email });
+          let commissioner = await ElectionCommissioner.findOne({ email });
 
-          if (!faculty) {
-            faculty = await Faculty.create({
+          if (!commissioner) {
+            commissioner = await ElectionCommissioner.create({
               name: profile.displayName,
               email,
               role: "faculty",
@@ -33,13 +33,17 @@ if (
             });
           }
 
-          return done(null, faculty);
+          return done(null, commissioner);
         } catch (err) {
           return done(err, null);
         }
       }
     )
   );
+  console.log("GOOGLE_CALLBACK_URL:", process.env.GOOGLE_CALLBACK_URL);
+  console.log("CLIENT_URL:", process.env.CLIENT_URL);
+  console.log("CLIENT_ID exists:", !!process.env.GOOGLE_CLIENT_ID);
+  console.log("CLIENT_SECRET exists:", !!process.env.GOOGLE_CLIENT_SECRET);
 } else {
   console.warn("Google OAuth credentials missing. Google login disabled.");
 }
@@ -51,7 +55,7 @@ passport.serializeUser((user, done) => {
 
 passport.deserializeUser(async (id, done) => {
   try {
-    const user = await Faculty.findById(id);
+    const user = await ElectionCommissioner.findById(id);
     done(null, user);
   } catch (err) {
     done(err, null);

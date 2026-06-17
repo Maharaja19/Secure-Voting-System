@@ -1,10 +1,10 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import LandingPage from './pages/LandingPage';
-import FacultyLogin from './pages/FacultyLogin';
-import StudentLogin from './pages/StudentLogin';
-import FacultyDashboard from './pages/FacultyDashboard';
-import StudentDashboard from './pages/StudentDashboard';
+import ElectionCommissionerLogin from './pages/ElectionCommissionerLogin';
+import VoterLogin from './pages/VoterLogin';
+import ElectionCommissionerDashboard from './pages/ElectionCommissionerDashboard';
+import VoterDashboard from './pages/VoterDashboard';
 import FaceVerification from './pages/FaceVerification';
 import ElectionResultsPage from './pages/ElectionResultsPage';
 import ElectionDetailsPage from './pages/ElectionDetailsPage';
@@ -22,18 +22,18 @@ const AnimatedRoutes = () => {
       <Routes location={location} key={location.pathname}>
         <Route path="/" element={<PageTransition><LandingPage /></PageTransition>} />
         <Route path="/register/faculty" element={<Navigate to="/login/faculty" replace />} />
-        <Route path="/login/faculty" element={<PageTransition><FacultyLogin /></PageTransition>} />
-        <Route path="/login/student" element={<PageTransition><StudentLogin /></PageTransition>} />
+        <Route path="/login/faculty" element={<PageTransition><ElectionCommissionerLogin /></PageTransition>} />
+        <Route path="/login/student" element={<PageTransition><VoterLogin /></PageTransition>} />
 
         {/* Faculty Routes */}
         <Route element={<ProtectedRoute allowedRoles={['faculty']} />}>
-          <Route path="/dashboard/faculty" element={<PageTransition><FacultyDashboard /></PageTransition>} />
+          <Route path="/dashboard/faculty" element={<PageTransition><ElectionCommissionerDashboard /></PageTransition>} />
         </Route>
 
         {/* Student Routes */}
         <Route element={<ProtectedRoute allowedRoles={['student']} />}>
           <Route path="/face-verification" element={<PageTransition><FaceVerification /></PageTransition>} />
-          <Route path="/dashboard/student" element={<PageTransition><StudentDashboard /></PageTransition>} />
+          <Route path="/dashboard/student" element={<PageTransition><VoterDashboard /></PageTransition>} />
         </Route>
 
         {/* Election Details Page - accessible to both faculty and students */}

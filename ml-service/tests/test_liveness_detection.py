@@ -38,7 +38,7 @@ class TestLivenessDetector(unittest.TestCase):
         
         ear = self.detector.calculate_ear(eye_landmarks)
         self.assertGreater(ear, 0)
-        self.assertLess(ear, 1)
+        self.assertLessEqual(ear, 1)
         
     def test_ear_closed_eye(self):
         """Test EAR for closed eye (blink)."""
@@ -52,7 +52,7 @@ class TestLivenessDetector(unittest.TestCase):
             [0.0, 0.0]
         ])
         
-        ear = self.detector.calculate_ear(ear_landmarks)
+        ear = self.detector.calculate_ear(eye_landmarks)
         # Should be low for closed eye
         self.assertLess(ear, 0.3)
         

@@ -11,10 +11,10 @@ const { isAccountLocked, recordFailedAttempt, resetFailedAttempts } = require('.
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 
-const Student = require('../../models/Student');
+const Voter = require('../../models/Voter');
 const Election = require('../../models/Election');
 
-jest.mock('../../models/Student');
+jest.mock('../../models/Voter');
 jest.mock('../../models/Election');
 jest.mock('../../config/jwt', () => ({
   verifyToken: jest.fn().mockImplementation((token) => {
@@ -109,9 +109,10 @@ describe('Middleware Unit Tests', () => {
     test('should pass if election is active', async () => {
       req.body.electionId = new mongoose.Types.ObjectId().toString();
       const mockElection = {
-        status: 'LIVE',
+        status: 'ACTIVE',
         startTime: new Date(Date.now() - 3600000),
-        endTime: new Date(Date.now() + 3600000)
+        endTime: new Date(Date.now() + 3600000),
+        resultTime: new Date(Date.now() + 7200000)
       };
       Election.findById.mockResolvedValue(mockElection);
 
@@ -139,7 +140,7 @@ describe('Middleware Unit Tests', () => {
         otpExpiry: new Date(Date.now() + 600000),
         otpUsed: false
       };
-      Student.findOne.mockReturnValue({
+      Voter.findOne.mockReturnValue({
         select: jest.fn().mockResolvedValue(mockStudent)
       });
 

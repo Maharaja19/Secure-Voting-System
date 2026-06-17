@@ -1,14 +1,14 @@
 const mongoose = require('mongoose');
-const { facultyLogin, uploadExcel } = require('../../controllers/facultyController');
-const { studentLogin } = require('../../controllers/studentController');
+const { commissionerLogin, uploadExcel } = require('../../controllers/commissionerController');
+const { voterLogin } = require('../../controllers/voterAuthController');
 const { uploadFaceEncoding, verifyFace, checkFaceVerificationStatus } = require('../../controllers/faceController');
-const Faculty = require('../../models/Faculty');
-const Student = require('../../models/Student');
+const ElectionCommissioner = require('../../models/ElectionCommissioner');
+const Voter = require('../../models/Voter');
 const Election = require('../../models/Election');
 const { logAuditEvent } = require('../../services/auditService');
 
-jest.mock('../../models/Faculty');
-jest.mock('../../models/Student');
+jest.mock('../../models/ElectionCommissioner');
+jest.mock('../../models/Voter');
 jest.mock('../../models/Election');
 jest.mock('../../services/auditService', () => ({
   logAuditEvent: jest.fn()
@@ -50,26 +50,26 @@ describe('Controllers Unit Tests', () => {
     jest.clearAllMocks();
   });
 
-  describe('facultyLogin', () => {
+  describe('commissionerLogin', () => {
     test('should fail if faculty not found', async () => {
       req.body = { email: 'wrong@college.edu', password: 'password' };
-      Faculty.findOne.mockReturnValue({
+      ElectionCommissioner.findOne.mockReturnValue({
         select: jest.fn().mockResolvedValue(null)
       });
 
-      await facultyLogin(req, res);
+      await commissionerLogin(req, res);
 
       expect(res.status).toHaveBeenCalledWith(404);
-      expect(res.json).toHaveBeenCalledWith({ message: 'Faculty not found' });
+      expect(res.json).toHaveBeenCalledWith({ message: 'Election Commissioner not found' });
     });
   });
 
-  describe('studentLogin', () => {
+  describe('voterLogin', () => {
     test('should fail if election code is invalid', async () => {
       req.body = { email: 'student@college.edu', referralCode: 'INVALID' };
       Election.findOne.mockResolvedValue(null);
 
-      await studentLogin(req, res);
+      await voterLogin(req, res);
 
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith({ message: 'Invalid election code. Please check and try again.' });
@@ -94,9 +94,9 @@ describe('Controllers Unit Tests', () => {
           get: jest.fn().mockReturnValue(true)
         }
       };
-      Student.findOne.mockResolvedValue(mockStudent);
+      Voter.findOne.mockResolvedValue(mockStudent);
 
-      await studentLogin(req, res);
+      await voterLogin(req, res);
 
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
@@ -128,7 +128,7 @@ describe('Controllers Unit Tests', () => {
         electionId: new mongoose.Types.ObjectId(),
         save: jest.fn().mockResolvedValue(true)
       };
-      Student.findById.mockResolvedValue(mockStudent);
+      Voter.findById.mockResolvedValue(mockStudent);
       Election.findOne.mockResolvedValue({ _id: mockStudent.electionId });
 
       await uploadFaceEncoding(req, res);
@@ -146,7 +146,9 @@ describe('Controllers Unit Tests', () => {
         faceEncoding: Array(128).fill(0.1),
         faceVerified: false
       };
-      Student.findById.mockResolvedValue(mockStudent);
+      Voter.findById.mockReturnValue({
+        select: jest.fn().mockResolvedValue(mockStudent)
+      });
 
       await checkFaceVerificationStatus(req, res);
 

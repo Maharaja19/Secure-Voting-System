@@ -7,7 +7,7 @@
 const express = require('express');
 const router = express.Router();
 const axios = require('axios');
-const Student = require('../models/Student'); // adjust path as needed
+const Voter = require('../models/Voter'); // adjust path as needed
 const authMiddleware = require('../middleware/authMiddleware'); // your JWT middleware
 const faceController = require('../controllers/faceController');
 
@@ -30,12 +30,23 @@ router.post('/verify', authMiddleware, faceController.verifyFace);
 router.post('/verify-with-liveness', authMiddleware, faceController.verifyFaceWithLiveness);
 
 // ─────────────────────────────────────────────
+// POST /api/face/enroll
+// Called by student to enroll their own face using camera capture.
+// Body: { capturedImage: "data:image/jpeg;base64,..." }
+// Requires: Student JWT token
+// ─────────────────────────────────────────────
+router.post('/enroll', authMiddleware, faceController.enrollFace);
+
+// ─────────────────────────────────────────────
 // POST /api/face/upload
 // Called by faculty when registering a student's face.
 // Body: { studentId: "...", image: "data:image/jpeg;base64,..." }
 // Requires: Faculty JWT token
 // ─────────────────────────────────────────────
 router.post('/upload', authMiddleware, async (req, res) => {
+  if (req.body.faceEncoding) {
+    return faceController.uploadFaceEncoding(req, res);
+  }
   try {
     const { studentId, image } = req.body;
 
@@ -68,7 +79,10 @@ router.post('/upload', authMiddleware, async (req, res) => {
     // Save encoding to student record
     await Student.findByIdAndUpdate(studentId, {
       faceEncoding: encoding,
+      faceRegistered: true,
       faceRegisteredAt: new Date(),
+      faceEmbeddingAlgorithm: "dlib",
+      faceEmbeddingVersion: "dlib_face_recognition_resnet_model_v1",
     });
 
     return res.status(200).json({

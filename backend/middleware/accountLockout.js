@@ -73,7 +73,7 @@ const checkAccountLockout = async (req, res, next) => {
 
     // Determine model based on endpoint
     const isFacultyRoute = req.path.includes('/faculty');
-    const Model = isFacultyRoute ? require('../models/Faculty') : require('../models/Student');
+    const Model = isFacultyRoute ? require('../models/ElectionCommissioner') : require('../models/Voter');
 
     // Find user with lockout fields
     const user = await Model.findOne(

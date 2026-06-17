@@ -1,39 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../services/api';
-import { Activity, Users, TrendingUp} from 'lucide-react';
+import { Activity, Users, TrendingUp, RefreshCw } from 'lucide-react';
 import { motion } from 'framer-motion';
 import styles from '../styles/Election.module.css';
+import { formatISTDateTime } from '../utils/timeUtilsFrontend';
 
 const LiveElectionStats = () => {
     const [electionStats, setElectionStats] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [lastUpdated, setLastUpdated] = useState(null);
+    const [isRefreshing, setIsRefreshing] = useState(false);
     const intervalRef = useRef(null);
     
     useEffect(() => {
         const fetchAllLiveStats = async () => {
             try {
-                setLoading(true);
-                // First get all elections created by this faculty
+                setIsRefreshing(true);
                 const electionsResponse = await api.get('/election/votes');
                 const elections = electionsResponse.data;
 
-                // Fetch live stats for each election
                 const statsPromises = elections.map(async (election) => {
                     try {
                         const statsResponse = await api.get(`/election/${election._id}/live-stats`);
-                        return {
-                            ...election,
-                            liveStats: statsResponse.data
-                        };
+                        return { ...election, liveStats: statsResponse.data };
                     } catch (error) {
                         console.error(`Failed to fetch live stats for election ${election._id}:`, error);
-                        // Return basic election data with empty stats if live stats fail
                         return {
                             ...election,
                             liveStats: {
                                 totalVoters: 0,
                                 votesCast: 0,
                                 turnoutPercentage: 0,
+                                remainingVoters: 0,
                                 status: 'ERROR'
                             }
                         };
@@ -42,17 +40,20 @@ const LiveElectionStats = () => {
 
                 const statsResults = await Promise.all(statsPromises);
                 setElectionStats(statsResults);
+                setLastUpdated(new Date());
             } catch (error) {
                 console.error('Failed to fetch live election stats:', error);
             } finally {
                 setLoading(false);
+                setIsRefreshing(false);
             }
         };
 
         fetchAllLiveStats();
 
         if (!intervalRef.current) {
-            intervalRef.current = setInterval(fetchAllLiveStats, 10000);
+            // Phase 4: 15-second polling interval
+            intervalRef.current = setInterval(fetchAllLiveStats, 15000);
         }
 
         return () => {
@@ -94,9 +95,24 @@ const LiveElectionStats = () => {
 
     return (
         <div className={styles.sectionHeader}>
-            <div style={{ marginBottom: '2.5rem' }}>
-                <h2 className={styles.sectionTitle}>Live Election Dashboard</h2>
-                <p className={styles.sectionSubtitle}>Real-time voting statistics and participation data across all your elections.</p>
+            <div style={{ marginBottom: '2.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '0.75rem' }}>
+                <div>
+                    <h2 className={styles.sectionTitle}>Live Election Dashboard</h2>
+                    <p className={styles.sectionSubtitle}>Real-time voting statistics — refreshes every 15 seconds.</p>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem' }}>
+                    {isRefreshing && (
+                        <span style={{ fontSize: '0.72rem', color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
+                            <RefreshCw size={10} className="spin" /> Refreshing…
+                        </span>
+                    )}
+                    {lastUpdated && !isRefreshing && (
+                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <RefreshCw size={10} />
+                            {formatISTDateTime(lastUpdated, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, year: undefined, month: undefined, day: undefined })}
+                        </span>
+                    )}
+                </div>
             </div>
 
             {electionStats.length === 0 ? (
@@ -219,25 +235,29 @@ const LiveElectionStats = () => {
                                 </div>
                             </div>
 
-                            <div style={{ 
-                                padding: '0.75rem', 
-                                background: 'var(--background-light)', 
-                                borderRadius: 'var(--radius-sm)',
-                                fontSize: '0.75rem',
-                                color: 'var(--text-secondary)'
-                            }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
-                                    <span>Remaining:</span>
-                                    <span style={{ fontWeight: '600' }}>
-                                        {election.liveStats.totalVoters - election.liveStats.votesCast}
-                                    </span>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.5rem', fontSize: '0.75rem' }}>
+                                <div style={{ padding: '0.5rem', background: 'var(--background)', borderRadius: 'var(--radius-sm)', textAlign: 'center', border: '1px solid var(--border)' }}>
+                                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#22c55e' }}>
+                                        {election.liveStats.votesCast}
+                                    </div>
+                                    <div style={{ color: 'var(--text-muted)', fontSize: '0.65rem', fontWeight: 600, textTransform: 'uppercase' }}>Votes Cast</div>
                                 </div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                    <span>Code:</span>
-                                    <span style={{ fontWeight: '600', fontFamily: 'monospace' }}>
-                                        {election.referralCode}
-                                    </span>
+                                <div style={{ padding: '0.5rem', background: 'var(--background)', borderRadius: 'var(--radius-sm)', textAlign: 'center', border: '1px solid var(--border)' }}>
+                                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary)' }}>
+                                        {election.liveStats.turnoutPercentage}%
+                                    </div>
+                                    <div style={{ color: 'var(--text-muted)', fontSize: '0.65rem', fontWeight: 600, textTransform: 'uppercase' }}>Turnout</div>
                                 </div>
+                                <div style={{ padding: '0.5rem', background: 'var(--background)', borderRadius: 'var(--radius-sm)', textAlign: 'center', border: '1px solid var(--border)' }}>
+                                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--warning)' }}>
+                                        {election.liveStats.remainingVoters ?? (election.liveStats.totalVoters - election.liveStats.votesCast)}
+                                    </div>
+                                    <div style={{ color: 'var(--text-muted)', fontSize: '0.65rem', fontWeight: 600, textTransform: 'uppercase' }}>Remaining</div>
+                                </div>
+                            </div>
+                            <div style={{ padding: '0.5rem 0.75rem', background: 'var(--background-light, var(--background))', borderRadius: 'var(--radius-sm)', fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginTop: '0.5rem' }}>
+                                <span>Code:</span>
+                                <span style={{ fontWeight: 700, fontFamily: 'monospace', color: 'var(--text-secondary)' }}>{election.referralCode}</span>
                             </div>
                         </motion.div>
                     ))}

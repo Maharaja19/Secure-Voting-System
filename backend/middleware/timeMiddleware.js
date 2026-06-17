@@ -1,5 +1,5 @@
 const Election = require("../models/Election");
-const { getISTNow } = require("../utils/timeUtils");
+const { getElectionStatus } = require("../utils/electionStatus");
 
 const votingTimeMiddleware = async (req, res, next) => {
     try {
@@ -15,28 +15,13 @@ const votingTimeMiddleware = async (req, res, next) => {
             return res.status(404).json({ message: "Election not found" });
         }
 
-        const now = getISTNow();
-
-        // Check if election is in the proper status for voting
-        if (election.status !== 'LIVE') {
-            if (now < election.startTime) {
+        const status = getElectionStatus(election);
+        
+        if (status !== 'ACTIVE') {
+            if (status === 'UPCOMING') {
                 return res.status(403).json({ message: "Voting has not started" });
             }
-            
-            if (now > election.endTime) {
-                return res.status(403).json({ message: "Voting has ended" });
-            }
-            
-            // If election is not LIVE but times are valid, set status to LIVE
-            if (now >= election.startTime && now <= election.endTime) {
-                election.status = 'LIVE';
-                await election.save();
-            }
-        }
-        
-        // Ensure voting is within valid time window
-        if (now < election.startTime || now > election.endTime) {
-            return res.status(403).json({ message: "Voting is not allowed at this time" });
+            return res.status(403).json({ message: "Voting has ended" });
         }
 
         next();

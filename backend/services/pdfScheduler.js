@@ -1,24 +1,30 @@
+const logger = require("../utils/logger");
 const Election = require("../models/Election");
-const Student = require("../models/Student");
+const Voter = require("../models/Voter");
 const Vote = require("../models/Vote");
 const PDFDocument = require("pdfkit");
 const fs = require("fs");
 const path = require("path");
 const { sendElectionResultsEmail } = require("../utils/emailService");
-const { getISTNow } = require("../utils/timeUtils");
+const { getUTCNow } = require("../utils/timeUtils");
+const { getElectionStatus } = require("../utils/electionStatus");
 
-/**
+/*
  * Auto-generate PDF report 5 minutes after resultTime
+ * Uses atomic findOneAndUpdate lock to guarantee single execution.
  */
+
 const scheduleReportGeneration = () => {
+    logger.debug("\n=======================");
+    logger.debug("SCHEDULE REPORT GENERATION CALLED");
+    logger.debug("Stack Trace:", new Error().stack);
+    logger.debug("=======================\n");
+
     // Check every minute for elections that need reports
     setInterval(async () => {
         try {
-            const now = getISTNow();
+            const now = getUTCNow();
             const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
-            
-            // Update election statuses based on time
-            await updateElectionStatuses(now);
             
             // Find elections where:
             // 1. resultTime was 5+ minutes ago
@@ -29,61 +35,81 @@ const scheduleReportGeneration = () => {
             }).populate('createdBy', 'name');
             
             for (const election of elections) {
-                await generateReportForElection(election);
+                // Comprehensive logging for debugging
+                logger.info(`[Scheduler] Processing election:`, {
+                    id: election._id,
+                    name: election.name,
+                    currentTime: now.toISOString(),
+                    startTime: election.startTime.toISOString(),
+                    endTime: election.endTime.toISOString(),
+                    resultTime: election.resultTime.toISOString(),
+                    computedStatus: getElectionStatus(election),
+                    reportGenerated: election.reportGenerated || false,
+                    resultsEmailSent: election.resultsEmailSent || false
+                });
+
+                // Defense-in-depth: verify computed status is actually RESULT_PUBLISHED
+                // before acquiring the lock. This guards against clock skew or stale data.
+                const computedStatus = getElectionStatus(election);
+                if (computedStatus !== 'RESULT_PUBLISHED') {
+                    logger.debug(`[PDF Scheduler] Skipping election ${election.name} — computed status is ${computedStatus}, not RESULT_PUBLISHED`);
+                    continue;
+                }
+
+                // Atomic concurrency lock
+                logger.debug("\n🚨 ELECTION UPDATE DETECTED");
+                logger.debug("FILE:", __filename);
+                logger.debug("Stack Trace:", new Error().stack);
+                logger.debug("UPDATE: Lock election for PDF generation");
+                logger.debug("===================================\n");
+
+                const lockedElection = await Election.findOneAndUpdate(
+                    { _id: election._id, reportGenerated: false },
+                    { $set: { reportGenerated: true } },
+                    { new: true }
+                ).populate('createdBy', 'name');
+
+                if (lockedElection) {
+                    try {
+                        logger.info(`[PDF Scheduler] Locked election ${lockedElection.name} for PDF generation.`);
+                        await generateReportForElection(lockedElection);
+                    } catch (error) {
+                        logger.error(`[PDF Scheduler] Failed generating report for election ${election._id}, releasing lock:`, error);
+
+                        logger.debug("\n🚨 ELECTION UPDATE DETECTED");
+                        logger.debug("FILE:", __filename);
+                        logger.debug("Stack Trace:", new Error().stack);
+                        logger.debug("UPDATE: Release PDF generation lock on error");
+                        logger.debug("===================================\n");
+
+                        await Election.updateOne(
+                            { _id: election._id },
+                            { $set: { reportGenerated: false } }
+                        );
+                    }
+                }
             }
         } catch (error) {
-            console.error("PDF Scheduler Error:", error);
+            logger.error("PDF Scheduler Error:", error);
         }
     }, 60000); // Run every minute
-};
-
-/**
- * Update election statuses based on current time
- */
-const updateElectionStatuses = async (now) => {
-    try {
-        // Update elections that should be LIVE
-        await Election.updateMany(
-            {
-                status: 'UPCOMING',
-                startTime: { $lte: now },
-                endTime: { $gte: now }
-            },
-            { $set: { status: 'LIVE' } }
-        );
-        
-        // Update elections that have COMPLETED
-        await Election.updateMany(
-            {
-                status: { $in: ['UPCOMING', 'LIVE'] },
-                endTime: { $lte: now },
-                resultTime: { $gte: now }
-            },
-            { $set: { status: 'COMPLETED' } }
-        );
-        
-        // Update elections that have RESULT_PUBLISHED
-        await Election.updateMany(
-            {
-                status: { $in: ['UPCOMING', 'LIVE', 'COMPLETED'] },
-                resultTime: { $lte: now }
-            },
-            { $set: { status: 'RESULT_PUBLISHED' } }
-        );
-    } catch (error) {
-        console.error("Error updating election statuses:", error);
-    }
 };
 
 /**
  * Generate PDF report for a specific election
  */
 const generateReportForElection = async (election) => {
+    logger.debug("\n=======================");
+    logger.debug("REPORT GENERATION CALLED");
+    logger.debug("Election:", election?.name);
+    logger.debug("Stack Trace:", new Error().stack);
+    logger.debug("=======================\n");
+
     try {
-        console.log(`Auto-generating report for election: ${election.name}`);
+        logger.debug(`Auto-generating report for election: ${election.name}`);
         
         // Get total voters count
-        const totalVoters = await Student.countDocuments({ electionId: election._id });
+        const totalVoters = await Voter.countDocuments({ electionId: election._id });
         
         // Get total votes cast using Vote collection as source of truth
         const totalVotes = await Vote.countDocuments({ electionId: election._id });
@@ -96,6 +122,12 @@ const generateReportForElection = async (election) => {
         
         // Update election candidate counts based on Vote collection for accuracy
         for (const voteCount of voteCounts) {
+            logger.debug("\n🚨 ELECTION UPDATE DETECTED");
+            logger.debug("FILE:", __filename);
+            logger.debug("Stack Trace:", new Error().stack);
+            logger.debug("UPDATE: Update candidate vote counts");
+            logger.debug("===================================\n");
+
             await Election.updateOne(
                 {
                     _id: election._id,
@@ -510,16 +542,23 @@ const generateReportForElection = async (election) => {
         });
         
         // Update election with report path
-        election.reportPath = `/reports/${fileName}`;
-        election.reportGenerated = true;
-        await election.save();
+        logger.debug("\n🚨 ELECTION UPDATE DETECTED");
+        logger.debug("FILE:", __filename);
+        logger.debug("Stack Trace:", new Error().stack);
+        logger.debug("UPDATE: Set report path and mark generated");
+        logger.debug("===================================\n");
+
+        await Election.updateOne(
+            { _id: election._id },
+            { $set: { reportPath: `/reports/${fileName}`, reportGenerated: true } }
+        );
         
-        console.log(`✓ Report generated successfully: ${fileName}`);
+        logger.info(`✓ Report generated successfully: ${fileName}`);
         
         // Note: Results emails are now sent independently via scheduleResultsEmails()
         
     } catch (error) {
-        console.error(`Error generating report for election ${election._id}:`, error);
+        logger.error(`Error generating report for election ${election._id}:`, error);
         throw error;
     }
 };
@@ -531,14 +570,14 @@ const sendResultsEmails = async (election) => {
     try {
         // Check if emails have already been sent
         if (election.resultsEmailSent) {
-            console.log(`Results emails already sent for election: ${election.name}`);
+            logger.debug(`Results emails already sent for election: ${election.name}`);
             return;
         }
 
-        console.log(`Sending results emails for election: ${election.name}`);
+        logger.debug(`Sending results emails for election: ${election.name}`);
         
         // Get all students registered for this election
-        const students = await Student.find({ electionId: election._id });
+        const students = await Voter.find({ electionId: election._id });
         
         // Calculate election statistics
         const totalVoters = students.length;
@@ -573,22 +612,31 @@ const sendResultsEmails = async (election) => {
                 );
                 successCount++;
             } catch (emailError) {
-                console.error(`Error sending results email to ${student.email}:`, emailError);
+                logger.error(`Error sending results email to ${student.email}:`, emailError);
                 failCount++;
             }
         }
         
-        // Mark emails as sent only if at least one email was sent successfully
+        // Lock is already acquired. If successCount is 0, release it.
         if (successCount > 0) {
-            election.resultsEmailSent = true;
-            await election.save();
-            console.log(`✓ Results emails sent: ${successCount} successful, ${failCount} failed`);
+            logger.info(`✓ Results emails sent: ${successCount} successful, ${failCount} failed`);
         } else {
-            console.error(`✗ Failed to send results emails for election: ${election.name}`);
+            logger.error(`✗ Failed to send results emails for election: ${election.name}, releasing lock`);
+
+            logger.debug("\n🚨 ELECTION UPDATE DETECTED");
+            logger.debug("FILE:", __filename);
+            logger.debug("Stack Trace:", new Error().stack);
+            logger.debug("UPDATE: Release email lock on failure");
+            logger.debug("===================================\n");
+
+            await Election.updateOne(
+                { _id: election._id },
+                { $set: { resultsEmailSent: false } }
+            );
         }
         
     } catch (error) {
-        console.error('Error in sendResultsEmails:', error);
+        logger.error('Error in sendResultsEmails:', error);
     }
 };
 
@@ -597,27 +645,80 @@ const sendResultsEmails = async (election) => {
  * This runs independently of report generation
  */
 const scheduleResultsEmails = () => {
+    logger.debug("\n=======================");
+    logger.debug("SCHEDULE RESULTS EMAILS CALLED");
+    logger.debug("Stack Trace:", new Error().stack);
+    logger.debug("=======================\n");
+
     // Check every minute for elections that need result emails sent
     setInterval(async () => {
         try {
-            const now = getISTNow();
+            const now = getUTCNow();
             
             // Find elections where:
             // 1. resultTime has passed (currentTime >= resultTime)
             // 2. Results emails not yet sent
-            // 3. Election status is COMPLETED or RESULT_PUBLISHED
             const elections = await Election.find({
                 resultTime: { $lte: now },
-                resultsEmailSent: false,
-                status: { $in: ['COMPLETED', 'RESULT_PUBLISHED'] }
+                resultsEmailSent: false
             }).populate('createdBy', 'name');
             
             for (const election of elections) {
-                console.log(`Scheduling result emails for election: ${election.name} (resultTime: ${election.resultTime})`);
-                await sendResultsEmails(election);
+                // Comprehensive logging for debugging
+                logger.info(`[Scheduler] Processing election:`, {
+                    id: election._id,
+                    name: election.name,
+                    currentTime: now.toISOString(),
+                    startTime: election.startTime.toISOString(),
+                    endTime: election.endTime.toISOString(),
+                    resultTime: election.resultTime.toISOString(),
+                    computedStatus: getElectionStatus(election),
+                    reportGenerated: election.reportGenerated || false,
+                    resultsEmailSent: election.resultsEmailSent || false
+                });
+
+                // Defense-in-depth: verify computed status is actually RESULT_PUBLISHED
+                const computedStatus = getElectionStatus(election);
+                if (computedStatus !== 'RESULT_PUBLISHED') {
+                    logger.debug(`[Email Scheduler] Skipping election ${election.name} — computed status is ${computedStatus}, not RESULT_PUBLISHED`);
+                    continue;
+                }
+
+                // Acquire lock atomically
+                logger.debug("\n🚨 ELECTION UPDATE DETECTED");
+                logger.debug("FILE:", __filename);
+                logger.debug("Stack Trace:", new Error().stack);
+                logger.debug("UPDATE: Lock election for email sending");
+                logger.debug("===================================\n");
+
+                const lockedElection = await Election.findOneAndUpdate(
+                    { _id: election._id, resultsEmailSent: false },
+                    { $set: { resultsEmailSent: true } },
+                    { new: true }
+                ).populate('createdBy', 'name');
+
+                if (lockedElection) {
+                    try {
+                        logger.info(`[Email Scheduler] Locked election: ${lockedElection.name} (resultTime: ${lockedElection.resultTime})`);
+                        await sendResultsEmails(lockedElection);
+                    } catch (error) {
+                        logger.error(`[Email Scheduler] Error sending results emails for election ${election._id}, releasing lock:`, error);
+
+                        logger.debug("\n🚨 ELECTION UPDATE DETECTED");
+                        logger.debug("FILE:", __filename);
+                        logger.debug("Stack Trace:", new Error().stack);
+                        logger.debug("UPDATE: Release email lock on error (catch block)");
+                        logger.debug("===================================\n");
+
+                        await Election.updateOne(
+                            { _id: election._id },
+                            { $set: { resultsEmailSent: false } }
+                        );
+                    }
+                }
             }
         } catch (error) {
-            console.error("Results Email Scheduler Error:", error);
+            logger.error("Results Email Scheduler Error:", error);
         }
     }, 60000); // Run every minute
 };

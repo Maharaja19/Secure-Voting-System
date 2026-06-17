@@ -37,11 +37,20 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
+    // Update user context state and localStorage
+    const updateUser = (fields) => {
+        if (user) {
+            const updatedUser = { ...user, ...fields };
+            setUser(updatedUser);
+            localStorage.setItem('user', JSON.stringify(updatedUser));
+        }
+    };
+
     // Removed manual registration - using Google OAuth only
 
     const loginFaculty = async (email, password) => {
         try {
-            const { data } = await api.post('/faculty/login', { email, password });
+            const { data } = await api.post('/commissioner/login', { email, password });
             localStorage.setItem('token', data.token);
             localStorage.setItem('role', data.role);
             localStorage.setItem('user', JSON.stringify(data.user));
@@ -59,7 +68,7 @@ export const AuthProvider = ({ children }) => {
 
     const loginStudent = async (email, referralCode) => {
         try {
-            const { data } = await api.post('/student/login', { email, referralCode });
+            const { data } = await api.post('/voter/login', { email, referralCode });
             localStorage.setItem('token', data.token);
             localStorage.setItem('role', data.role);
             localStorage.setItem('user', JSON.stringify(data.user));
@@ -97,7 +106,8 @@ export const AuthProvider = ({ children }) => {
             logout,
             isAuthenticated,
             loading,
-            updateFaceVerification
+            updateFaceVerification,
+            updateUser
         }}>
             {children}
         </AuthContext.Provider>

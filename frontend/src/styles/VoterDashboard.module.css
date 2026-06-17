@@ -1,0 +1,492 @@
+.dashboard {
+    min-height: 100vh;
+    background-color: var(--background);
+}
+
+.container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: var(--spacing-2xl) var(--spacing-lg);
+    padding-bottom: 6rem;
+}
+
+.titleSection {
+    text-align: center;
+    margin-bottom: 3rem;
+}
+
+.pageTitle {
+    font-size: 2.75rem;
+    font-weight: 900;
+    background: var(--primary-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin: 0;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+}
+
+.statusBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 24px;
+    border-radius: var(--radius-full);
+    font-weight: 700;
+    margin-top: 1.5rem;
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    box-shadow: var(--shadow-md);
+    transition: all var(--transition-base);
+}
+
+.statusOngoing {
+    background: var(--primary-gradient);
+    color: white;
+    border: 1px solid var(--primary);
+    animation: pulse-green 2s infinite;
+}
+
+.statusOther {
+    background: var(--surface-gradient);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+}
+
+.statusBadge:hover {
+    transform: scale(1.05);
+    box-shadow: var(--shadow-lg);
+}
+
+.otpCard {
+    margin-bottom: 3rem;
+    background: var(--surface-gradient);
+    border: 1px solid var(--border);
+    padding: var(--spacing-xl);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-xl);
+    position: relative;
+    overflow: hidden;
+}
+
+.otpCard::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    background: var(--primary-gradient);
+    box-shadow: var(--shadow-md);
+}
+
+.otpContent {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+}
+
+.otpValue {
+    background: var(--primary-gradient-subtle);
+    padding: 1.5rem 3rem;
+    border-radius: var(--radius-xl);
+    font-size: 2.5rem;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--primary);
+    border: 2px solid var(--accent);
+    box-shadow: var(--shadow-md), inset var(--shadow-sm);
+    transition: all var(--transition-base);
+}
+
+.otpValue:hover {
+    transform: scale(1.02);
+    box-shadow: var(--shadow-lg), inset var(--shadow-sm);
+    border-color: var(--primary);
+}
+
+.noOtpCard {
+    margin-bottom: 3rem;
+    background: var(--warning-bg);
+    border: 1px solid var(--warning);
+    color: var(--warning-text);
+    padding: 1.25rem;
+    border-radius: var(--radius-lg);
+    text-align: center;
+    font-weight: 500;
+}
+
+.votingLayout {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 3rem;
+    align-items: start;
+}
+
+.postCard {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: var(--spacing-xl);
+    margin-bottom: 2.5rem;
+    box-shadow: var(--shadow-md);
+    transition: all var(--transition-base);
+    position: relative;
+    overflow: hidden;
+}
+
+.postCard::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--primary-gradient);
+    opacity: 0;
+    transition: opacity var(--transition-base);
+}
+
+.postCard:hover {
+    box-shadow: var(--shadow-xl);
+    transform: translateY(-2px);
+    border-color: var(--accent);
+}
+
+.postCard:hover::before {
+    opacity: 1;
+}
+
+.postTitle {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--text-main);
+    margin-bottom: 2rem;
+    letter-spacing: -0.02em;
+}
+
+.candidatesGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--spacing-md);
+}
+
+.candidateOption {
+    background: var(--background-gradient);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: 2rem 1.5rem;
+    cursor: pointer;
+    text-align: center;
+    transition: all var(--transition-base);
+    box-shadow: var(--shadow-sm);
+    position: relative;
+    overflow: hidden;
+}
+
+.candidateOption::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--primary-gradient);
+    opacity: 0;
+    transition: opacity var(--transition-base);
+}
+
+.candidateOption:hover {
+    border-color: var(--accent);
+    background: var(--surface);
+    transform: translateY(-6px);
+    box-shadow: var(--shadow-xl);
+}
+
+.candidateOption:hover::before {
+    opacity: 1;
+}
+
+.candidateSelected {
+    border: 3px solid var(--primary);
+    background: var(--primary-gradient-subtle);
+    box-shadow: 0 0 0 4px var(--accent-alpha), var(--shadow-lg);
+    transform: translateY(-4px);
+}
+
+.candidateSelected::before {
+    opacity: 1;
+    height: 6px;
+}
+
+.candidateName {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.selectedLabel {
+    color: var(--primary);
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    margin-top: 1rem;
+    letter-spacing: 0.05em;
+}
+
+.votingSidebar {
+    position: sticky;
+    top: 100px;
+    background: var(--surface-gradient);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: var(--spacing-xl);
+    box-shadow: var(--shadow-xl);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.confirmationBox {
+    margin-bottom: 2rem;
+    padding: 1.25rem;
+    background: var(--background);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+}
+
+.warningBox {
+    background: var(--error-bg);
+    color: var(--error-text);
+    padding: 1.25rem;
+    border-radius: var(--radius-lg);
+    font-size: 0.875rem;
+    margin-bottom: 1.5rem;
+    display: flex;
+    gap: 12px;
+    font-weight: 600;
+    border: 1px solid var(--error);
+    box-shadow: var(--shadow-sm);
+    animation: fadeUp 0.5s ease-out;
+}
+
+.inactiveCard {
+    text-align: center;
+    padding: 6rem 3rem;
+    background: var(--surface);
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-xl);
+}
+
+@media (max-width: 1024px) {
+    .votingLayout {
+        grid-template-columns: 1fr;
+    }
+
+    .votingSidebar {
+        position: static;
+    }
+}
+
+/* Face Registration / Verification Styles */
+.profileStatusCard {
+    background: var(--surface-gradient);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: var(--spacing-2xl);
+    max-width: 650px;
+    margin: 0 auto;
+    box-shadow: var(--shadow-xl);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    text-align: center;
+}
+
+.profileDetails {
+    background: var(--background);
+    padding: 1.5rem;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    margin-bottom: 2rem;
+    text-align: left;
+}
+
+.profileDetailRow {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.profileDetailRow:last-child {
+    border-bottom: none;
+}
+
+.profileDetailLabel {
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.profileDetailValue {
+    color: var(--text-main);
+    font-weight: 800;
+}
+
+.cameraContainer {
+    position: relative;
+    border-radius: var(--radius-xl);
+    overflow: hidden;
+    background: #0f172a;
+    aspect-ratio: 4/3;
+    max-width: 480px;
+    margin: 0 auto 2rem auto;
+    border: 2px solid var(--border);
+    box-shadow: var(--shadow-xl);
+}
+
+.webcam {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cameraOverlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.faceGuideOval {
+    width: 180px;
+    height: 220px;
+    border-radius: 50%;
+    border: 3px dashed var(--primary);
+    box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.65);
+    transition: all 0.3s ease;
+}
+
+.faceGuideOvalActive {
+    border-color: var(--success);
+    border-style: solid;
+    box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.45);
+}
+
+.countdownCircle {
+    position: absolute;
+    background: rgba(0, 0, 0, 0.85);
+    color: white;
+    font-size: 3rem;
+    font-weight: 900;
+    width: 90px;
+    height: 90px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 4px solid var(--primary);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+    animation: scalePulse 1s infinite;
+}
+
+@keyframes scalePulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.1); }
+    100% { transform: scale(1); }
+}
+
+/* Wizard Progress Styles */
+.wizardProgress {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 3rem;
+    margin-bottom: 3rem;
+}
+
+.wizardStep {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    z-index: 1;
+}
+
+.wizardStepCircle {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--background);
+    border: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    color: var(--text-muted);
+    font-size: 1.125rem;
+    transition: all var(--transition-base);
+    box-shadow: var(--shadow-sm);
+}
+
+.wizardStepActive .wizardStepCircle {
+    border-color: var(--primary);
+    background: var(--primary-gradient);
+    color: white;
+    box-shadow: 0 0 0 4px var(--accent-alpha);
+    transform: scale(1.1);
+}
+
+.wizardStepCompleted .wizardStepCircle {
+    border-color: var(--success);
+    background: var(--success);
+    color: white;
+}
+
+.wizardStepLabel {
+    margin-top: 0.75rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+}
+
+.wizardStepActive .wizardStepLabel {
+    color: var(--text-main);
+}
+
+.wizardStepCompleted .wizardStepLabel {
+    color: var(--success);
+}
+
+.wizardCard {
+    background: var(--surface-gradient);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: var(--spacing-2xl);
+    box-shadow: var(--shadow-xl);
+    max-width: 600px;
+    margin: 0 auto;
+}
+
+.wizardCardTitle {
+    font-size: 1.75rem;
+    font-weight: 800;
+    margin-bottom: 0.5rem;
+    text-align: center;
+}
+
+.wizardCardSubtitle {
+    color: var(--text-secondary);
+    text-align: center;
+    margin-bottom: 2rem;
+    font-size: 0.95rem;
+}

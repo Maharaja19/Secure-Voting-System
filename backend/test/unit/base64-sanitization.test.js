@@ -115,4 +115,25 @@ describe('Base64 and HTML Sanitization Middleware', () => {
     expect(mockReq.params.image).toBe(base64Image);
     expect(mockReq.params.name).not.toContain('<script>');
   });
+
+  test('should preserve OAuth callback query parameters so auth code is not corrupted', () => {
+    const mockReq = {
+      originalUrl: '/api/auth/google/callback?code=4%2F0AfJohXnExampleCode%3D&state=abc123',
+      path: '/api/auth/google/callback',
+      body: {},
+      query: {
+        code: '4/0AfJohXnExampleCode=',
+        state: 'abc123'
+      },
+      params: {}
+    };
+    const mockRes = {};
+    const mockNext = jest.fn();
+
+    sanitizeMiddleware(mockReq, mockRes, mockNext);
+
+    expect(mockNext).toHaveBeenCalled();
+    expect(mockReq.query.code).toBe('4/0AfJohXnExampleCode=');
+    expect(mockReq.query.state).toBe('abc123');
+  });
 });

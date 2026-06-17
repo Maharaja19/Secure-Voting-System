@@ -5,15 +5,16 @@
  * C2: Sanitization Bypass - Input sanitization should not be bypassed for any endpoints
  */
 
+process.env.MONGO_URI = process.env.MONGO_TEST_URI || 'mongodb://127.0.0.1:27017/voting-test';
 const mongoose = require('mongoose');
-const Student = require('../models/Student');
+const Voter = require('../models/Voter');
 const { sanitizeMiddleware } = require('../middleware/sanitizeMiddleware');
 
 describe('Security Critical Issues', () => {
   
   beforeAll(async () => {
     // Connect to test database
-    await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/voting-test', {
+    await mongoose.connect(process.env.MONGO_TEST_URI || 'mongodb://127.0.0.1:27017/voting-test', {
       useNewUrlParser: true,
       useUnifiedTopology: true
     });
@@ -36,16 +37,16 @@ describe('Security Critical Issues', () => {
         electionId: new mongoose.Types.ObjectId()
       };
 
-      const student = await Student.create(studentData);
+      const student = await Voter.create(studentData);
       
       // Try to retrieve the student - plainOtp field should not exist
-      const retrievedStudent = await Student.findById(student._id);
+      const retrievedStudent = await Voter.findById(student._id);
       
       // plainOtp should be undefined (field doesn't exist in schema)
       expect(retrievedStudent.plainOtp).toBeUndefined();
       
       // Cleanup
-      await Student.findByIdAndDelete(student._id);
+      await Voter.findByIdAndDelete(student._id);
     });
 
     test('Student should only store hashed OTP', async () => {
@@ -57,14 +58,14 @@ describe('Security Critical Issues', () => {
         electionId: new mongoose.Types.ObjectId()
       };
 
-      const student = await Student.create(studentData);
-      const retrievedStudent = await Student.findById(student._id).select('+otp');
+      const student = await Voter.create(studentData);
+      const retrievedStudent = await Voter.findById(student._id).select('+otp');
       
       // OTP should be hashed, not plaintext
       expect(retrievedStudent.otp).toBeDefined();
       expect(retrievedStudent.otp).not.toMatch(/^\d{6}$/); // Should not be 6-digit plain OTP
       
-      await Student.findByIdAndDelete(student._id);
+      await Voter.findByIdAndDelete(student._id);
     });
   });
 
@@ -95,7 +96,7 @@ describe('Security Critical Issues', () => {
 
     test('Sanitization should escape HTML in request body', () => {
       const mockReq = {
-        path: '/api/student/login',
+        path: '/api/voter/login',
         body: {
           email: '<script>alert("xss")</script>test@college.edu',
           referralCode: 'ABC123'
