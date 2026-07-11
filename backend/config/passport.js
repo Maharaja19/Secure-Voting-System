@@ -2,6 +2,13 @@ const passport = require("passport");
 const ElectionCommissioner = require("../models/ElectionCommissioner");
 const GoogleStrategy = require("passport-google-oauth20").Strategy;
 
+// ⚠️ Fail-fast if Google OAuth credentials missing in production
+if (process.env.NODE_ENV === 'production') {
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || !process.env.GOOGLE_CALLBACK_URL) {
+    throw new Error('Google OAuth credentials (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_CALLBACK_URL) must be set in production');
+  }
+}
+
 if (
   process.env.GOOGLE_CLIENT_ID &&
   process.env.GOOGLE_CLIENT_SECRET &&

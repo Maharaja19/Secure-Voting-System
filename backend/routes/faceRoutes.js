@@ -11,7 +11,12 @@ const Voter = require('../models/Voter'); // adjust path as needed
 const authMiddleware = require('../middleware/authMiddleware'); // your JWT middleware
 const faceController = require('../controllers/faceController');
 
-const FACE_API_URL = process.env.FACE_API_URL || 'http://localhost:5001';
+// ⚠️ Use FACE_RECOGNITION_API_URL for consistency with backend config
+const FACE_API_URL = process.env.FACE_RECOGNITION_API_URL || process.env.FACE_API_URL || 'http://localhost:5001';
+
+if (process.env.NODE_ENV === 'production' && !process.env.FACE_RECOGNITION_API_URL && !process.env.FACE_API_URL) {
+  console.warn('[FACE_ROUTES] Warning: FACE_RECOGNITION_API_URL not set. Using fallback.');
+}
 
 // ─────────────────────────────────────────────
 // POST /api/face/verify

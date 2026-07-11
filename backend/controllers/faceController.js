@@ -4,6 +4,16 @@ const axios = require("axios");
 const mongoose = require("mongoose");
 const { getUTCNow } = require("../utils/timeUtils");
 
+// ⚠️ Fail-fast if ML service URL not set in production
+if (process.env.NODE_ENV === 'production' && !process.env.FACE_RECOGNITION_API_URL) {
+  throw new Error('FACE_RECOGNITION_API_URL environment variable must be set in production');
+}
+
+// Helper to get ML service URL with fallback
+const getFaceApiUrl = () => {
+  return process.env.FACE_RECOGNITION_API_URL || 'http://localhost:5001';
+};
+
 /**
  * =========================
  * UPLOAD FACE ENCODING (Faculty)
@@ -116,7 +126,7 @@ const verifyFace = async (req, res) => {
         }
 
         // Call Python Face Recognition API with liveness detection
-        const faceApiUrl = process.env.FACE_RECOGNITION_API_URL || 'http://localhost:5001';
+        const faceApiUrl = getFaceApiUrl();
         const livenessRequired = requireLiveness !== false; // Default to true
         
         try {
@@ -242,7 +252,7 @@ const verifyFaceWithLiveness = async (req, res) => {
         }
 
         // Call Python Face Recognition API with enhanced liveness detection
-        const faceApiUrl = process.env.FACE_RECOGNITION_API_URL || 'http://localhost:5001';
+        const faceApiUrl = getFaceApiUrl();
         
         try {
             const response = await axios.post(
@@ -421,7 +431,7 @@ const generateFaceEncoding = async (req, res) => {
         }
 
         // Call Python Face Recognition API to generate encoding
-        const faceApiUrl = process.env.FACE_RECOGNITION_API_URL || 'http://localhost:5001';
+        const faceApiUrl = getFaceApiUrl();
         
         const response = await axios.post(
             `${faceApiUrl}/encode-face`,
@@ -489,7 +499,7 @@ const enrollFace = async (req, res) => {
         }
 
         // Call Python Face Recognition API to generate encoding from capture
-        const faceApiUrl = process.env.FACE_RECOGNITION_API_URL || 'http://localhost:5001';
+        const faceApiUrl = getFaceApiUrl();
         
         try {
             const response = await axios.post(

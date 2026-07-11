@@ -1,7 +1,16 @@
 import axios from 'axios';
 
+// ⚠️ VITE_API_URL must be set in .env.production or deployment environment
+const apiBaseUrl = import.meta.env.VITE_API_URL
+    ? `${import.meta.env.VITE_API_URL}/api`
+    : 'http://localhost:5000/api'; // Only for local development
+
+if (import.meta.env.PROD && !import.meta.env.VITE_API_URL) {
+    console.warn('⚠️ WARNING: VITE_API_URL is not set in production environment. Using localhost fallback.');
+}
+
 const api = axios.create({
-    baseURL: (import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : 'http://localhost:5000/api'),
+    baseURL: apiBaseUrl,
     // Include cookies for session-based authentication
     withCredentials: true,
     // Remove default Content-Type to let axios set it automatically based on request data

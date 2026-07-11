@@ -76,8 +76,15 @@ app.use(getHelmetMiddleware());
 app.use(httpsEnforcement);
 app.use(hstsMiddleware);
 
-// CORS
-const clientUrl = process.env.CLIENT_URL || "http://localhost:3000";
+// CORS Configuration
+// ⚠️ Fail-fast if CLIENT_URL not set in production
+if (process.env.NODE_ENV === 'production' && !process.env.CLIENT_URL) {
+  throw new Error('CLIENT_URL environment variable must be set in production');
+}
+
+const clientUrl = process.env.CLIENT_URL || 'http://localhost:3000';
+console.log(`[CORS] Configured for origin: ${clientUrl}`);
+
 app.use(
   cors({
     origin: clientUrl,
@@ -113,6 +120,17 @@ app.use("/api/face", faceRoutes);
 
 // Serve PDF reports
 app.use("/reports", express.static(path.join(__dirname, "reports")));
+
+// Health check endpoint
+app.get("/api/health", (req, res) => {
+  res.status(200).json({
+    status: "healthy",
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    environment: process.env.NODE_ENV,
+    service: "voting-backend"
+  });
+});
 
 const PORT = process.env.PORT || 5000;
 
