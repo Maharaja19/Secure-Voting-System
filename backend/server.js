@@ -82,7 +82,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.CLIENT_URL) {
   throw new Error('CLIENT_URL environment variable must be set in production');
 }
 
-const clientUrl = process.env.CLIENT_URL || 'http://localhost:3000';
+const clientUrl = process.env.CLIENT_URL || 'https://d3uiapcq065by7.cloudfront.net';
 console.log(`[CORS] Configured for origin: ${clientUrl}`);
 
 app.use(

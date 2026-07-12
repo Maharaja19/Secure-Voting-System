@@ -5,7 +5,7 @@ import { toast } from 'react-toastify';
 import styles from '../styles/Election.module.css';
 import { formatISTDateTime, getElectionStatusFromDates } from '../utils/timeUtilsFrontend';
 
-const BACKEND_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const BACKEND_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '' : 'http://localhost:5000');
 
 const ElectionReports = () => {
     const [elections, setElections] = useState([]);

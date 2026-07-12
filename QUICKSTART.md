@@ -37,7 +37,7 @@ cd C:\Users\mmaha\Projects\Voting-System\frontend
 npm start
 ```
 
-**Wait for:** Browser opens automatically at `http://localhost:3000`
+**Wait for:** Browser opens automatically at `http://localhost:3000` (development) or `https://d3uiapcq065by7.cloudfront.net` (production)
 
 ---
 
@@ -69,7 +69,7 @@ cd /path/to/Voting-System/frontend
 npm start
 ```
 
-**Wait for:** Browser opens automatically at `http://localhost:3000`
+**Wait for:** Browser opens automatically at `http://localhost:3000` (development) or `https://d3uiapcq065by7.cloudfront.net` (production)
 
 ---
 
@@ -92,7 +92,7 @@ You should see:
 3. **Terminal 3** (React):
    ```
    VITE v5.x.x ready in xxx ms
-   ➜  Local:   http://localhost:3000/
+   ➜  Local:   http://localhost:3000/ (development) or https://d3uiapcq065by7.cloudfront.net (production)
    ```
 
 4. **Browser**: Opens to the voting system landing page
@@ -132,7 +132,7 @@ PORT=5000
 NODE_ENV=development
 
 # Face Recognition
-FACE_RECOGNITION_API_URL=http://localhost:5001
+FACE_RECOGNITION_API_URL=http://localhost:5001 (development) or http://localhost:5001 (production - ML service on same server)
 FACE_VERIFICATION_REQUIRED=true
 FACE_VERIFICATION_EXPIRY_MINUTES=30
 ```
@@ -205,7 +205,7 @@ pip install -r requirements.txt
 **Solution:**
 1. Check if Python service is running
 2. Verify `FACE_RECOGNITION_API_URL` in `.env`
-3. Test health endpoint: `curl http://localhost:5001/health`
+3. Test health endpoint: `curl http://localhost:5001/health` (development) or `curl https://d3uiapcq065by7.cloudfront.net/ml/health` (production)
 4. Restart Python service
 
 ---
@@ -222,16 +222,16 @@ pip install -r requirements.txt
 
 **Test Python Service:**
 ```bash
-curl http://localhost:5001/health
+curl http://localhost:5001/health (development) or curl https://d3uiapcq065by7.cloudfront.net/ml/health (production)
 ```
 
 **Test Backend:**
 ```bash
-curl http://localhost:5000/api/election/votes
+curl http://localhost:5000/api/election/votes (development) or curl https://d3uiapcq065by7.cloudfront.net/api/election/votes (production)
 ```
 
 **Test Frontend:**
-Open browser console at `http://localhost:3000`
+Open browser console at `http://localhost:3000` (development) or `https://d3uiapcq065by7.cloudfront.net` (production)
 
 ### Viewing Logs
 
@@ -295,7 +295,7 @@ If you encounter issues:
 You know everything is working when:
 
 - All three terminals show "running" messages
-- Frontend loads at `http://localhost:3000`
+- Frontend loads at `http://localhost:3000` (development) or `https://d3uiapcq065by7.cloudfront.net` (production)
 - You can login as faculty
 - You can login as student and receive OTP
 - Face verification page opens after OTP

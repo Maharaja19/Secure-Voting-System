@@ -1,10 +1,10 @@
 # API DOCUMENTATION
 ## Secure Campus Voting System
 
-**API Version**: 1.0  
-**Base URL**: `http://localhost:5000/api` (development)  
-**Protocol**: HTTP/HTTPS  
-**Content Type**: application/json  
+**API Version**: 1.0
+**Base URL**: `https://d3uiapcq065by7.cloudfront.net/api` (production)
+**Protocol**: HTTPS
+**Content Type**: application/json
 **Authentication**: JWT Bearer Token
 
 ---
@@ -1304,14 +1304,14 @@ Authorization: Bearer <token>
 
 Check ML service health.
 
-**Endpoint**: `GET /health`  
-**Authentication**: Not required  
-**Base URL**: `http://localhost:5001`
+**Endpoint**: `GET /health`
+**Authentication**: Not required
+**Base URL**: `https://d3uiapcq065by7.cloudfront.net/ml`
 
 ### Request
 
 ```http
-GET http://localhost:5001/health
+GET https://d3uiapcq065by7.cloudfront.net/ml/health
 ```
 
 ### Response (Success - 200)
@@ -1330,14 +1330,14 @@ GET http://localhost:5001/health
 
 Verify face against stored encoding (internal API).
 
-**Endpoint**: `POST /verify-face`  
-**Authentication**: Not required (internal)  
-**Base URL**: `http://localhost:5001`
+**Endpoint**: `POST /verify-face`
+**Authentication**: Not required (internal)
+**Base URL**: `https://d3uiapcq065by7.cloudfront.net/ml`
 
 ### Request
 
 ```http
-POST http://localhost:5001/verify-face
+POST https://d3uiapcq065by7.cloudfront.net/ml/verify-face
 Content-Type: application/json
 ```
 
@@ -1367,14 +1367,14 @@ Content-Type: application/json
 
 Generate face encoding from image (internal API).
 
-**Endpoint**: `POST /encode-face`  
-**Authentication**: Not required (internal)  
-**Base URL**: `http://localhost:5001`
+**Endpoint**: `POST /encode-face`
+**Authentication**: Not required (internal)
+**Base URL**: `https://d3uiapcq065by7.cloudfront.net/ml`
 
 ### Request
 
 ```http
-POST http://localhost:5001/encode-face
+POST https://d3uiapcq065by7.cloudfront.net/ml/encode-face
 Content-Type: application/json
 ```
 

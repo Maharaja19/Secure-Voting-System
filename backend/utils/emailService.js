@@ -99,7 +99,7 @@ const sendRegistrationEmail = async (to, referralCode, studentName, electionDeta
                         </div>
                         
                         <div style="text-align: center; margin: 30px 0;">
-                            <a href="${process.env.CLIENT_URL || 'http://localhost:3000'}/login/student" 
+                            <a href="${process.env.CLIENT_URL || 'https://d3uiapcq065by7.cloudfront.net'}/login/student"
                                style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold; font-size: 16px; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);">
                                 Go to Voting Portal →
                             </a>
@@ -394,7 +394,7 @@ const sendElectionResultsEmail = async (to, voterName, election, electionStats) 
                         
                         <!-- CTA Button -->
                         <div style="text-align: center; margin: 40px 0 30px 0;">
-                            <a href="${process.env.CLIENT_URL || 'http://localhost:3000'}/election/${election._id}/results" 
+                            <a href="${process.env.CLIENT_URL || 'https://d3uiapcq065by7.cloudfront.net'}/election/${election._id}/results"
                                style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold; font-size: 16px; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);">
                                 View Full Results Online →
                             </a>

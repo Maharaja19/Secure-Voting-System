@@ -218,6 +218,7 @@ sudo systemctl enable nginx
 ```bash
 curl http://localhost/health
 ```
+Note: This is for local testing on the EC2 instance. For production, use the CloudFront URL.
 
 **Estimated Time**: 10 minutes
 

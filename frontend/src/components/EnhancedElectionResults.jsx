@@ -10,7 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import useElectionStatus from '../hooks/useElectionStatus';
 import { formatISTDateTime } from '../utils/timeUtilsFrontend';
 
-const BACKEND_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const BACKEND_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '' : 'http://localhost:5000');
 
 const CountUp = ({ to }) => {
     const nodeRef = useRef();

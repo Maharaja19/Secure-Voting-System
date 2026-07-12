@@ -15,7 +15,7 @@ const faceController = require('../controllers/faceController');
 const FACE_API_URL = process.env.FACE_RECOGNITION_API_URL || process.env.FACE_API_URL || 'http://localhost:5001';
 
 if (process.env.NODE_ENV === 'production' && !process.env.FACE_RECOGNITION_API_URL && !process.env.FACE_API_URL) {
-  console.warn('[FACE_ROUTES] Warning: FACE_RECOGNITION_API_URL not set. Using fallback.');
+  console.warn('[FACE_ROUTES] Warning: FACE_RECOGNITION_API_URL not set. Using localhost:5001 (ML service on same server).');
 }
 
 // ─────────────────────────────────────────────

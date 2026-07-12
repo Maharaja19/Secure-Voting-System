@@ -16,7 +16,7 @@ Your OTP: ${otp}
 (This OTP is valid for 5 minutes and single-use)
 
 Login here:
-http://localhost:3000/login/student
+https://d3uiapcq065by7.cloudfront.net/login/student
 
 Do not share your OTP with anyone.
 ----------------------------------------
