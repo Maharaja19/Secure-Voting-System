@@ -108,11 +108,11 @@ LOCKOUT_DURATION_MINUTES = 15
 ```
 
 **Database Schema Updates**:
-- `Student.failedLoginAttempts` (Number, select: false)
-- `Student.accountLocked` (Boolean, select: false)
-- `Student.accountLockedUntil` (Date, select: false)
-- `Student.lastFailedLogin` (Date, select: false)
-- Same fields added to Faculty model
+- `Voter.failedLoginAttempts` (Number, select: false)
+- `Voter.accountLocked` (Boolean, select: false)
+- `Voter.accountLockedUntil` (Date, select: false)
+- `Voter.lastFailedLogin` (Date, select: false)
+- Same fields added to Election Commissioner model
 
 **Validation**:
 - ✅ Account locks after 5 failed attempts
@@ -215,8 +215,8 @@ FACE_ENCODING_ENCRYPTION_KEY = [32-character key]
 ```
 
 **Database Schema Updates**:
-- `Student.faceEncoding` type changed to Mixed (Array or String)
-- `Student.faceEncodingEncrypted` flag added
+- `Voter.faceEncoding` type changed to Mixed (Array or String)
+- `Voter.faceEncodingEncrypted` flag added
 
 **Validation**:
 - ✅ Face encodings encrypted before storage
@@ -281,8 +281,8 @@ Authentication Bypass Prevention Tests:
   ✅ Prevents voting without verification when required
 
 Privilege Escalation Prevention Tests:
-  ✅ Prevents students from accessing faculty endpoints
-  ✅ Prevents faculty from voting
+  ✅ Prevents voters from accessing commissioner endpoints
+  ✅ Prevents commissioner from voting
 ```
 
 **Security Impact**: CRITICAL - Validates all security features work correctly
@@ -431,7 +431,7 @@ Before deploying to production:
 - ✅ Role-based access control
 - ✅ Endpoint-level authorization
 - ✅ No privilege escalation possible
-- ✅ Faculty/student separation
+- ✅ Election Commissioner/voter separation
 
 ### Data Protection
 - ✅ Encryption at rest (face encodings)
@@ -536,7 +536,7 @@ Total: 18/18 integration tests passed ✅
 6. Set up alerts for security events
 
 ### Future Enhancements
-1. Consider implementing 2FA for faculty
+1. Consider implementing 2FA for commissioner
 2. Add IP whitelisting for admin endpoints
 3. Implement SIEM integration
 4. Add security dashboards

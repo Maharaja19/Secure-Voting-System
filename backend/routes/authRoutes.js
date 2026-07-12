@@ -67,10 +67,10 @@ router.get(
   }),
   (req, res) => {
     // SUCCESS
-    const token = generateToken(req.user._id, "faculty");
+    const token = generateToken(req.user._id, "commissioner");
 
     res.redirect(
-      `${process.env.CLIENT_URL}/login/faculty?token=${token}&user=${encodeURIComponent(
+      `${process.env.CLIENT_URL}/login/commissioner?token=${token}&user=${encodeURIComponent(
         JSON.stringify({
           id: req.user._id,
           name: req.user.name,

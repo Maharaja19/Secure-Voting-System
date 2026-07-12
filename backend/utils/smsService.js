@@ -1,9 +1,9 @@
-const sendOTPSMS = async (phoneNumber, otp, studentName, electionDetails) => {
+const sendOTPSMS = async (phoneNumber, otp, voterName, electionDetails) => {
   try {
     console.log(`
 📱 SMS to: ${phoneNumber}
 ----------------------------------------
-Dear ${studentName},
+Dear ${voterName},
 
 You are eligible to vote in:
 ${electionDetails.name}
@@ -16,7 +16,7 @@ Your OTP: ${otp}
 (This OTP is valid for 5 minutes and single-use)
 
 Login here:
-https://d3uiapcq065by7.cloudfront.net/login/student
+https://d3uiapcq065by7.cloudfront.net/login/voter
 
 Do not share your OTP with anyone.
 ----------------------------------------

@@ -87,7 +87,7 @@ console.log('');
 console.log('Test 4: Nested objects with base64 fields');
 const mockReq4 = {
   body: {
-    student: {
+    voter: {
       name: '<script>alert("xss")</script>',
       capturedImage: base64Image
     }
@@ -101,8 +101,8 @@ const mockNext4 = () => {};
 
 sanitizeMiddleware(mockReq4, mockRes4, mockNext4);
 
-console.log('Nested capturedImage corrupted:', mockReq4.body.student.capturedImage !== base64Image ? 'FAILED' : 'PASSED');
-console.log('Nested name sanitized:', mockReq4.body.student.name.includes('<script>') ? 'FAILED - XSS not escaped' : 'PASSED - XSS escaped');
+console.log('Nested capturedImage corrupted:', mockReq4.body.voter.capturedImage !== base64Image ? 'FAILED' : 'PASSED');
+console.log('Nested name sanitized:', mockReq4.body.voter.name.includes('<script>') ? 'FAILED - XSS not escaped' : 'PASSED - XSS escaped');
 console.log('');
 
 // Test 5: Query parameters with base64

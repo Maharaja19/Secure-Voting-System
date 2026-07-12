@@ -42,11 +42,11 @@ const voterLogin = async (req, res) => {
         const hasVoted = voter.votes?.get(election._id.toString()) === true;
         if (hasVoted) {
             // Allow already-voted voters to log in but with view-only access
-            const token = generateToken(voter._id, "student");
+            const token = generateToken(voter._id, "voter");
             
             return res.status(200).json({
                 token,
-                role: "student",
+                role: "voter",
                 user: {
                     id: voter._id,
                     name: voter.name,
@@ -64,11 +64,11 @@ const voterLogin = async (req, res) => {
         const now = new Date();
         if (now < election.startTime || now > election.endTime) {
             // Election is not active, so voter cannot vote, but they can still log in to view results
-            const token = generateToken(voter._id, "student");
+            const token = generateToken(voter._id, "voter");
             
             return res.status(200).json({
                 token,
-                role: "student",
+                role: "voter",
                 user: {
                     id: voter._id,
                     name: voter.name,
@@ -101,11 +101,11 @@ const voterLogin = async (req, res) => {
         }
 
         // 8️⃣ Generate JWT token
-        const token = generateToken(voter._id, "student");
+        const token = generateToken(voter._id, "voter");
 
         res.status(200).json({
             token,
-            role: "student",
+            role: "voter",
             user: {
                 id: voter._id,
                 name: voter.name,

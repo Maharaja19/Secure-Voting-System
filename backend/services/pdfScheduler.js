@@ -576,17 +576,17 @@ const sendResultsEmails = async (election) => {
 
         logger.debug(`Sending results emails for election: ${election.name}`);
         
-        // Get all students registered for this election
-        const students = await Voter.find({ electionId: election._id });
+        // Get all voters registered for this election
+        const voters = await Voter.find({ electionId: election._id });
         
         // Calculate election statistics
-        const totalVoters = students.length;
+        const totalVoters = voters.length;
         
         // Get total votes cast using Vote collection as source of truth
         const totalVotes = await Vote.countDocuments({ electionId: election._id });
         
         // Calculate distinct voters from Vote collection
-        const distinctVoters = await Vote.distinct('studentId', { electionId: election._id });
+        const distinctVoters = await Vote.distinct('voterId', { electionId: election._id });
         
         const turnoutPercentage = totalVoters > 0 
             ? ((distinctVoters.length / totalVoters) * 100).toFixed(2) 
@@ -602,17 +602,17 @@ const sendResultsEmails = async (election) => {
         let successCount = 0;
         let failCount = 0;
         
-        for (const student of students) {
+        for (const voter of voters) {
             try {
                 await sendElectionResultsEmail(
-                    student.email,
-                    student.name,
+                    voter.email,
+                    voter.name,
                     election,
                     electionStats
                 );
                 successCount++;
             } catch (emailError) {
-                logger.error(`Error sending results email to ${student.email}:`, emailError);
+                logger.error(`Error sending results email to ${voter.email}:`, emailError);
                 failCount++;
             }
         }

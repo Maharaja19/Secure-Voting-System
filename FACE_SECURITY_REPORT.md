@@ -8,7 +8,7 @@ Harden the full face verification pipeline so that embeddings, verification resu
 
 The current system already has some security controls:
 
-- face encodings are encrypted in the `Student` model pre-save hook
+- face encodings are encrypted in the `Voter` model pre-save hook
 - face verification sessions expire through `faceVerificationExpiry`
 - the backend fails closed when verification is required but missing
 - the backend uses JWT-protected routes for face operations
@@ -17,7 +17,7 @@ The current system already has some security controls:
 
 ### 1. Encrypt Embeddings Before Storage
 
-The current `Student.faceEncoding` field should remain encrypted at rest.
+The current `Voter.faceEncoding` field should remain encrypted at rest.
 
 Recommended additions:
 
@@ -41,7 +41,7 @@ Record every successful and failed face verification attempt.
 
 Suggested audit fields:
 
-- student ID
+- voter ID
 - election ID
 - timestamp
 - model version
@@ -77,15 +77,15 @@ Recommended policy:
 
 Relevant security-sensitive code paths exist in:
 
-- `backend/models/Student.js`
+- `backend/models/Voter.js`
 - `backend/controllers/faceController.js`
 - `backend/controllers/electionController.js`
 - `ml-service/face_api.py`
 
 Notable behavior:
 
-- `StudentSchema.pre('save')` encrypts `faceEncoding`
-- `StudentSchema.post('init')` decrypts it for application use
+- `VoterSchema.pre('save')` encrypts `faceEncoding`
+- `VoterSchema.post('init')` decrypts it for application use
 - the election vote flow checks `faceVerified` and `faceVerificationExpiry`
 - the ML service returns confidence, distance, liveness data, and processing time
 

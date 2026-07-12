@@ -260,9 +260,9 @@ Auth: Email + App Password (not regular password)
 
 ### Step 5: Smoke Tests (15 min)
 ```
-✓ Faculty login with Google
+✓ Election Commissioner login with Google
 ✓ Create election
-✓ Student login with referral code
+✓ Voter login with referral code
 ✓ Verify OTP
 ✓ Face verification
 ✓ Cast vote

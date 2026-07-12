@@ -16,19 +16,19 @@ const getFaceApiUrl = () => {
 
 /**
  * =========================
- * UPLOAD FACE ENCODING (Faculty)
+ * UPLOAD FACE ENCODING (Election Commissioner)
  * =========================
- * Upload face encoding for a student during registration
+ * Upload face encoding for a voter during registration
  */
 const uploadFaceEncoding = async (req, res) => {
     try {
-        const { studentId, faceEncoding } = req.body;
-        const facultyId = req.user.userId;
+        const { voterId, faceEncoding } = req.body;
+        const commissionerId = req.user.userId;
 
         // Validate required fields
-        if (!studentId || !faceEncoding) {
+        if (!voterId || !faceEncoding) {
             return res.status(400).json({ 
-                message: "Student ID and face encoding are required" 
+                message: "Voter ID and face encoding are required" 
             });
         }
 
@@ -39,45 +39,45 @@ const uploadFaceEncoding = async (req, res) => {
             });
         }
 
-        // Validate studentId
-        if (!mongoose.Types.ObjectId.isValid(studentId)) {
-            return res.status(400).json({ message: "Invalid student ID format" });
+        // Validate voterId
+        if (!mongoose.Types.ObjectId.isValid(voterId)) {
+            return res.status(400).json({ message: "Invalid voter ID format" });
         }
 
-        // Find the student
-        const student = await Voter.findById(studentId);
+        // Find the voter
+        const voter = await Voter.findById(voterId);
         
-        if (!student) {
-            return res.status(404).json({ message: "Student not found" });
+        if (!voter) {
+            return res.status(404).json({ message: "Voter not found" });
         }
 
-        // Check if election belongs to faculty
+        // Check if election belongs to commissioner
         const Election = require("../models/Election");
         const election = await Election.findOne({ 
-            _id: student.electionId, 
-            createdBy: facultyId 
+            _id: voter.electionId, 
+            createdBy: commissionerId 
         });
 
         if (!election) {
             return res.status(404).json({ message: "Election not found or you don't have permission" });
         }
 
-        // Update student with face encoding
-        student.faceEncoding = faceEncoding;
-        student.faceVerified = false; // Reset verification status
-        student.faceRegistered = true;
-        student.faceRegisteredAt = new Date();
-        student.faceEmbeddingAlgorithm = "dlib";
-        student.faceEmbeddingVersion = "dlib_face_recognition_resnet_model_v1";
-        await student.save();
+        // Update voter with face encoding
+        voter.faceEncoding = faceEncoding;
+        voter.faceVerified = false; // Reset verification status
+        voter.faceRegistered = true;
+        voter.faceRegisteredAt = new Date();
+        voter.faceEmbeddingAlgorithm = "dlib";
+        voter.faceEmbeddingVersion = "dlib_face_recognition_resnet_model_v1";
+        await voter.save();
 
         res.status(200).json({
             message: "Face encoding uploaded successfully",
-            student: {
-                _id: student._id,
-                name: student.name,
-                email: student.email,
-                faceEncoded: !!student.faceEncoding
+            voter: {
+                _id: voter._id,
+                name: voter.name,
+                email: voter.email,
+                faceEncoded: !!voter.faceEncoding
             }
         });
 
@@ -89,14 +89,14 @@ const uploadFaceEncoding = async (req, res) => {
 
 /**
  * =========================
- * VERIFY FACE (Student)
+ * VERIFY FACE (Voter)
  * =========================
- * Verify student's face against stored encoding with liveness detection
+ * Verify voter's face against stored encoding with liveness detection
  */
 const verifyFace = async (req, res) => {
     try {
         const { capturedImage, requireLiveness } = req.body;
-        const studentId = req.user.userId;
+        const voterId = req.user.userId;
 
         if (!capturedImage) {
             return res.status(400).json({ 
@@ -104,22 +104,22 @@ const verifyFace = async (req, res) => {
             });
         }
 
-        // Get student with face encoding
-        const student = await Voter.findById(studentId).select('+faceEncoding');
+        // Get voter with face encoding
+        const voter = await Voter.findById(voterId).select('+faceEncoding');
         
-        if (!student) {
-            return res.status(404).json({ message: "Student not found" });
+        if (!voter) {
+            return res.status(404).json({ message: "Voter not found" });
         }
 
         // Check if face is registered
-        if (!student.faceRegistered) {
+        if (!voter.faceRegistered) {
             return res.status(400).json({ 
                 message: "Face registration required before voting." 
             });
         }
 
-        // Check if student has face encoding
-        if (!student.faceEncoding || student.faceEncoding.length === 0) {
+        // Check if voter has face encoding
+        if (!voter.faceEncoding || voter.faceEncoding.length === 0) {
             return res.status(400).json({ 
                 message: "Face registration required before voting." 
             });
@@ -134,7 +134,7 @@ const verifyFace = async (req, res) => {
                 `${faceApiUrl}/verify-face`,
                 {
                     capturedImage,
-                    storedEncoding: student.faceEncoding,
+                    storedEncoding: voter.faceEncoding,
                     requireLiveness: livenessRequired
                 },
                 {
@@ -148,16 +148,16 @@ const verifyFace = async (req, res) => {
             const { verified, confidence, distance, message, processingTimeMs, livenessVerified, livenessDetails } = response.data;
 
             if (verified) {
-                // Update student as face verified
+                // Update voter as face verified
                 const now = getUTCNow();
                 const expiryMinutes = parseInt(process.env.FACE_VERIFICATION_EXPIRY_MINUTES || '30');
                 
-                student.faceVerified = true;
-                student.faceVerificationExpiry = new Date(now.getTime() + expiryMinutes * 60 * 1000);
-                await student.save();
+                voter.faceVerified = true;
+                voter.faceVerificationExpiry = new Date(now.getTime() + expiryMinutes * 60 * 1000);
+                await voter.save();
 
                 // Log successful verification
-                logger.info(`Face verification successful for student ${studentId} - ` +
+                logger.info(`Face verification successful for voter ${voterId} - ` +
                           `Confidence: ${confidence}, Distance: ${distance}, ` +
                           `Liveness: ${livenessVerified}, Processing Time: ${processingTimeMs}ms`);
 
@@ -166,12 +166,12 @@ const verifyFace = async (req, res) => {
                     livenessVerified: livenessVerified,
                     message: "Face verified successfully",
                     confidence,
-                    expiresAt: student.faceVerificationExpiry,
+                    expiresAt: voter.faceVerificationExpiry,
                     livenessDetails: livenessDetails
                 });
             } else {
                 // Verification failed
-                logger.debug(`Face verification failed for student ${studentId}: ${message}`);
+                logger.debug(`Face verification failed for voter ${voterId}: ${message}`);
                 
                 res.status(400).json({
                     verified: false,
@@ -215,14 +215,14 @@ const verifyFace = async (req, res) => {
 
 /**
  * =========================
- * VERIFY FACE WITH ENHANCED LIVENESS (Student)
+ * VERIFY FACE WITH ENHANCED LIVENESS (Voter)
  * =========================
- * Verify student's face with enhanced liveness detection using frame sequence
+ * Verify voter's face with enhanced liveness detection using frame sequence
  */
 const verifyFaceWithLiveness = async (req, res) => {
     try {
         const { capturedFrames } = req.body;
-        const studentId = req.user.userId;
+        const voterId = req.user.userId;
 
         if (!capturedFrames || !Array.isArray(capturedFrames) || capturedFrames.length < 5) {
             return res.status(400).json({ 
@@ -230,22 +230,22 @@ const verifyFaceWithLiveness = async (req, res) => {
             });
         }
 
-        // Get student with face encoding
-        const student = await Voter.findById(studentId).select('+faceEncoding');
+        // Get voter with face encoding
+        const voter = await Voter.findById(voterId).select('+faceEncoding');
         
-        if (!student) {
-            return res.status(404).json({ message: "Student not found" });
+        if (!voter) {
+            return res.status(404).json({ message: "Voter not found" });
         }
 
         // Check if face is registered
-        if (!student.faceRegistered) {
+        if (!voter.faceRegistered) {
             return res.status(400).json({ 
                 message: "Face registration required before voting." 
             });
         }
 
-        // Check if student has face encoding
-        if (!student.faceEncoding || student.faceEncoding.length === 0) {
+        // Check if voter has face encoding
+        if (!voter.faceEncoding || voter.faceEncoding.length === 0) {
             return res.status(400).json({ 
                 message: "Face registration required before voting." 
             });
@@ -259,7 +259,7 @@ const verifyFaceWithLiveness = async (req, res) => {
                 `${faceApiUrl}/verify-face-with-liveness`,
                 {
                     capturedFrames,
-                    storedEncoding: student.faceEncoding
+                    storedEncoding: voter.faceEncoding
                 },
                 {
                     timeout: 20000, // 20 second timeout for enhanced verification
@@ -272,16 +272,16 @@ const verifyFaceWithLiveness = async (req, res) => {
             const { verified, faceVerified, livenessVerified, confidence, distance, message, processingTimeMs, livenessDetails } = response.data;
 
             if (verified) {
-                // Update student as face verified
+                // Update voter as face verified
                 const now = getUTCNow();
                 const expiryMinutes = parseInt(process.env.FACE_VERIFICATION_EXPIRY_MINUTES || '30');
                 
-                student.faceVerified = true;
-                student.faceVerificationExpiry = new Date(now.getTime() + expiryMinutes * 60 * 1000);
-                await student.save();
+                voter.faceVerified = true;
+                voter.faceVerificationExpiry = new Date(now.getTime() + expiryMinutes * 60 * 1000);
+                await voter.save();
 
                 // Log successful verification
-                logger.info(`Enhanced face verification successful for student ${studentId} - ` +
+                logger.info(`Enhanced face verification successful for voter ${voterId} - ` +
                           `Face: ${faceVerified}, Liveness: ${livenessVerified}, ` +
                           `Confidence: ${confidence}, Processing Time: ${processingTimeMs}ms`);
 
@@ -291,12 +291,12 @@ const verifyFaceWithLiveness = async (req, res) => {
                     livenessVerified: livenessVerified,
                     message: "Identity verified successfully",
                     confidence,
-                    expiresAt: student.faceVerificationExpiry,
+                    expiresAt: voter.faceVerificationExpiry,
                     livenessDetails: livenessDetails
                 });
             } else {
                 // Verification failed
-                logger.debug(`Enhanced face verification failed for student ${studentId}: ${message}`);
+                logger.debug(`Enhanced face verification failed for voter ${voterId}: ${message}`);
                 
                 res.status(400).json({
                     verified: false,
@@ -344,20 +344,20 @@ const verifyFaceWithLiveness = async (req, res) => {
  * =========================
  * CHECK FACE VERIFICATION STATUS
  * =========================
- * Check if student is face verified and session is still valid
+ * Check if voter is face verified and session is still valid
  */
 const checkFaceVerificationStatus = async (req, res) => {
     try {
-        const studentId = req.user.userId;
+        const voterId = req.user.userId;
 
-        const student = await Voter.findById(studentId).select('+faceVerificationExpiry');
+        const voter = await Voter.findById(voterId).select('+faceVerificationExpiry');
         
-        if (!student) {
-            return res.status(404).json({ message: "Student not found" });
+        if (!voter) {
+            return res.status(404).json({ message: "Voter not found" });
         }
 
         // Check if face is encoded
-        if (!student.faceEncoding || student.faceEncoding.length === 0) {
+        if (!voter.faceEncoding || voter.faceEncoding.length === 0) {
             return res.status(200).json({
                 hasFaceEncoding: false,
                 faceVerified: false,
@@ -367,7 +367,7 @@ const checkFaceVerificationStatus = async (req, res) => {
         }
 
         // Check if already verified
-        if (!student.faceVerified) {
+        if (!voter.faceVerified) {
             return res.status(200).json({
                 hasFaceEncoding: true,
                 faceVerified: false,
@@ -378,11 +378,11 @@ const checkFaceVerificationStatus = async (req, res) => {
 
         // Check if verification session has expired
         const now = getUTCNow();
-        if (student.faceVerificationExpiry && student.faceVerificationExpiry < now) {
+        if (voter.faceVerificationExpiry && voter.faceVerificationExpiry < now) {
             // Session expired, reset verification
-            student.faceVerified = false;
-            student.faceVerificationExpiry = null;
-            await student.save();
+            voter.faceVerified = false;
+            voter.faceVerificationExpiry = null;
+            await voter.save();
 
             return res.status(200).json({
                 hasFaceEncoding: true,
@@ -394,8 +394,8 @@ const checkFaceVerificationStatus = async (req, res) => {
         }
 
         // Still valid
-        const timeRemaining = student.faceVerificationExpiry 
-            ? Math.floor((student.faceVerificationExpiry - now) / 60000) // minutes
+        const timeRemaining = voter.faceVerificationExpiry 
+            ? Math.floor((voter.faceVerificationExpiry - now) / 60000) // minutes
             : 0;
 
         res.status(200).json({
@@ -403,7 +403,7 @@ const checkFaceVerificationStatus = async (req, res) => {
             faceVerified: true,
             requiresVerification: false,
             sessionValid: true,
-            expiresAt: student.faceVerificationExpiry,
+            expiresAt: voter.faceVerificationExpiry,
             timeRemainingMinutes: timeRemaining,
             message: "Face verification active"
         });
@@ -470,14 +470,14 @@ const generateFaceEncoding = async (req, res) => {
 
 /**
  * =========================
- * SELF-ENROLL FACE (Student)
+ * SELF-ENROLL FACE (Voter)
  * =========================
- * Enroll student's own face encoding using camera base64
+ * Enroll voter's own face encoding using camera base64
  */
 const enrollFace = async (req, res) => {
     try {
         const { capturedImage } = req.body;
-        const studentId = req.user.userId;
+        const voterId = req.user.userId;
 
         if (!capturedImage) {
             return res.status(400).json({ 
@@ -485,16 +485,16 @@ const enrollFace = async (req, res) => {
             });
         }
 
-        // Find the student
-        const student = await Voter.findById(studentId);
-        if (!student) {
-            return res.status(404).json({ message: "Student not found" });
+        // Find the voter
+        const voter = await Voter.findById(voterId);
+        if (!voter) {
+            return res.status(404).json({ message: "Voter not found" });
         }
 
-        // Throw an error if student tries to double-register their face
-        if (student.faceRegistered) {
+        // Throw an error if voter tries to double-register their face
+        if (voter.faceRegistered) {
             return res.status(400).json({ 
-                message: "Face has already been registered for this student" 
+                message: "Face has already been registered for this voter" 
             });
         }
 
@@ -521,26 +521,26 @@ const enrollFace = async (req, res) => {
                 });
             }
 
-            // Save the face encoding and details to student document
-            student.faceEncoding = encoding;
-            student.faceRegistered = true;
-            student.faceRegisteredAt = new Date();
-            student.faceEmbeddingAlgorithm = "dlib";
-            student.faceEmbeddingVersion = "dlib_face_recognition_resnet_model_v1";
-            student.photoUploaded = false; // Do NOT store the raw image
+            // Save the face encoding and details to voter document
+            voter.faceEncoding = encoding;
+            voter.faceRegistered = true;
+            voter.faceRegisteredAt = new Date();
+            voter.faceEmbeddingAlgorithm = "dlib";
+            voter.faceEmbeddingVersion = "dlib_face_recognition_resnet_model_v1";
+            voter.photoUploaded = false; // Do NOT store the raw image
             
-            await student.save();
+            await voter.save();
 
             res.status(200).json({
                 message: "Face registered successfully",
                 faceRegistered: true,
-                faceRegisteredAt: student.faceRegisteredAt,
-                student: {
-                    _id: student._id,
-                    name: student.name,
-                    email: student.email,
-                    faceRegistered: student.faceRegistered,
-                    faceRegisteredAt: student.faceRegisteredAt
+                faceRegisteredAt: voter.faceRegisteredAt,
+                voter: {
+                    _id: voter._id,
+                    name: voter.name,
+                    email: voter.email,
+                    faceRegistered: voter.faceRegistered,
+                    faceRegisteredAt: voter.faceRegisteredAt
                 }
             });
 

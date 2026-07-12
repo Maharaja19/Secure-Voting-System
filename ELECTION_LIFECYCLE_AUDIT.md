@@ -19,10 +19,10 @@ stateDiagram-v2
     RESULT_PUBLISHED --> [*]
 ```
 
-- **`UPCOMING`**: The election is scheduled but not yet open for voting. Students see countdowns and instructions.
-- **`ACTIVE`**: The voting window is open. Students complete OTP and face verification to cast ballots.
+- **`UPCOMING`**: The election is scheduled but not yet open for voting. Voters see countdowns and instructions.
+- **`ACTIVE`**: The voting window is open. Voters complete OTP and face verification to cast ballots.
 - **`COMPLETED`**: Voting has ended. Ballots are locked, and the system waits for results publication.
-- **`RESULT_PUBLISHED`**: Results are computed and made publicly available. Students can view results and download PDF reports.
+- **`RESULT_PUBLISHED`**: Results are computed and made publicly available. Voters can view results and download PDF reports.
 
 ---
 
@@ -69,4 +69,4 @@ A background transition scheduler (`backend/services/statusScheduler.js`) runs e
 
 - **`timeMiddleware.js`**: Dynamically verifies the current election status. Only allows `/vote` and `/batch-vote` requests to pass if status is `ACTIVE`.
 - **`otpMiddleware.js`**: Rejects requests if `otpUsed` is true or if `otpExpiry` has passed relative to the server's UTC clock. Returns `412` for invalid OTPs.
-- **`faceVerificationExpiry`**: Validates that student's face verification session is still valid. If it has expired, resets `faceVerified` to `false` and blocks voting.
+- **`faceVerificationExpiry`**: Validates that voter's face verification session is still valid. If it has expired, resets `faceVerified` to `false` and blocks voting.

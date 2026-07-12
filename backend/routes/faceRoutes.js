@@ -22,7 +22,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.FACE_RECOGNITION_API_U
 // POST /api/face/verify
 // Called during login 2FA step after OTP passes.
 // Body: { capturedImage: "data:image/jpeg;base64,..." }
-// Requires: JWT token (student must be OTP-verified)
+// Requires: JWT token (voter must be OTP-verified)
 // ─────────────────────────────────────────────
 router.post('/verify', authMiddleware, faceController.verifyFace);
 
@@ -30,39 +30,39 @@ router.post('/verify', authMiddleware, faceController.verifyFace);
 // POST /api/face/verify-with-liveness
 // Enhanced verification with liveness detection using frame sequence.
 // Body: { capturedFrames: ["data:image/jpeg;base64,...", ...] }
-// Requires: JWT token (student must be OTP-verified)
+// Requires: JWT token (voter must be OTP-verified)
 // ─────────────────────────────────────────────
 router.post('/verify-with-liveness', authMiddleware, faceController.verifyFaceWithLiveness);
 
 // ─────────────────────────────────────────────
 // POST /api/face/enroll
-// Called by student to enroll their own face using camera capture.
+// Called by voter to enroll their own face using camera capture.
 // Body: { capturedImage: "data:image/jpeg;base64,..." }
-// Requires: Student JWT token
+// Requires: Voter JWT token
 // ─────────────────────────────────────────────
 router.post('/enroll', authMiddleware, faceController.enrollFace);
 
 // ─────────────────────────────────────────────
 // POST /api/face/upload
-// Called by faculty when registering a student's face.
-// Body: { studentId: "...", image: "data:image/jpeg;base64,..." }
-// Requires: Faculty JWT token
+// Called by commissioner when registering a voter's face.
+// Body: { voterId: "...", image: "data:image/jpeg;base64,..." }
+// Requires: Election Commissioner JWT token
 // ─────────────────────────────────────────────
 router.post('/upload', authMiddleware, async (req, res) => {
   if (req.body.faceEncoding) {
     return faceController.uploadFaceEncoding(req, res);
   }
   try {
-    const { studentId, image } = req.body;
+    const { voterId, image } = req.body;
 
-    if (!studentId || !image) {
-      return res.status(400).json({ success: false, message: 'studentId and image are required.' });
+    if (!voterId || !image) {
+      return res.status(400).json({ success: false, message: 'voterId and image are required.' });
     }
 
-    // Verify student exists
-    const student = await Student.findById(studentId);
-    if (!student) {
-      return res.status(404).json({ success: false, message: 'Student not found.' });
+    // Verify voter exists
+    const voter = await Voter.findById(voterId);
+    if (!voter) {
+      return res.status(404).json({ success: false, message: 'Voter not found.' });
     }
 
     // Call Python service to generate face encoding
@@ -81,8 +81,8 @@ router.post('/upload', authMiddleware, async (req, res) => {
       });
     }
 
-    // Save encoding to student record
-    await Student.findByIdAndUpdate(studentId, {
+    // Save encoding to voter record
+    await Voter.findByIdAndUpdate(voterId, {
       faceEncoding: encoding,
       faceRegistered: true,
       faceRegisteredAt: new Date(),
@@ -92,7 +92,7 @@ router.post('/upload', authMiddleware, async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `Face encoding registered for ${student.name}.`,
+      message: `Face encoding registered for ${voter.name}.`,
     });
   } catch (error) {
     if (error.code === 'ECONNREFUSED' || error.code === 'ECONNABORTED') {

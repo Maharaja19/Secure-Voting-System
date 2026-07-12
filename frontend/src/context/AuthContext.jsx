@@ -48,7 +48,7 @@ export const AuthProvider = ({ children }) => {
 
     // Removed manual registration - using Google OAuth only
 
-    const loginFaculty = async (email, password) => {
+    const loginCommissioner = async (email, password) => {
         try {
             const { data } = await api.post('/commissioner/login', { email, password });
             localStorage.setItem('token', data.token);
@@ -66,7 +66,7 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    const loginStudent = async (email, referralCode) => {
+    const loginVoter = async (email, referralCode) => {
         try {
             const { data } = await api.post('/voter/login', { email, referralCode });
             localStorage.setItem('token', data.token);
@@ -101,8 +101,8 @@ export const AuthProvider = ({ children }) => {
             user,
             role,
             token,
-            loginFaculty,
-            loginStudent,
+            loginCommissioner,
+            loginVoter,
             logout,
             isAuthenticated,
             loading,

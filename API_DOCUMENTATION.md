@@ -12,8 +12,8 @@
 # TABLE OF CONTENTS
 
 1. [Authentication](#authentication)
-2. [Faculty APIs](#faculty-apis)
-3. [Student APIs](#student-apis)
+2. [Election Commissioner APIs](#commissioner-apis)
+3. [Voter APIs](#voter-apis)
 4. [Election APIs](#election-apis)
 5. [Voter APIs](#voter-apis)
 6. [Face Recognition APIs](#face-recognition-apis)
@@ -38,7 +38,7 @@ The API uses JWT (JSON Web Token) authentication for most endpoints. Some endpoi
   ```json
   {
     "userId": "ObjectId",
-    "role": "student|faculty",
+    "role": "voter|commissioner",
     "iat": 1234567890,
     "exp": 1234654290
   }
@@ -55,26 +55,26 @@ The API uses JWT (JSON Web Token) authentication for most endpoints. Some endpoi
 
 ---
 
-# FACULTY APIs
+# COMMISSIONER APIs
 
-## Login Faculty
+## Login Election Commissioner
 
 Login with email and password.
 
-**Endpoint**: `POST /faculty/login`  
+**Endpoint**: `POST /commissioner/login`  
 **Authentication**: Not required  
 **Role**: Not required
 
 ### Request
 
 ```http
-POST /api/faculty/login
+POST /api/commissioner/login
 Content-Type: application/json
 ```
 
 ```json
 {
-  "email": "faculty@university.edu",
+  "email": "commissioner@university.edu",
   "password": "securePassword123"
 }
 ```
@@ -84,11 +84,11 @@ Content-Type: application/json
 ```json
 {
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "role": "faculty",
+  "role": "commissioner",
   "user": {
     "id": "64a1b2c3d4e5f6a7b8c9d0e1",
     "name": "Dr. John Smith",
-    "email": "faculty@university.edu"
+    "email": "commissioner@university.edu"
   }
 }
 ```
@@ -105,22 +105,22 @@ Content-Type: application/json
 
 ## Upload Excel File
 
-Upload Excel file with student data for bulk voter registration.
+Upload Excel file with voter data for bulk voter registration.
 
-**Endpoint**: `POST /faculty/upload`  
+**Endpoint**: `POST /commissioner/upload`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
 ```http
-POST /api/faculty/upload
+POST /api/commissioner/upload
 Authorization: Bearer <token>
 Content-Type: multipart/form-data
 ```
 
 ```form-data
-file: students.xlsx (Excel file)
+file: voters.xlsx (Excel file)
 ```
 
 ### Excel Format
@@ -134,7 +134,7 @@ file: students.xlsx (Excel file)
 
 ```json
 {
-  "message": "Students imported successfully",
+  "message": "Voters imported successfully",
   "imported": 45,
   "failed": 2,
   "errors": [
@@ -160,20 +160,20 @@ file: students.xlsx (Excel file)
 
 ---
 
-# STUDENT APIs
+# VOTER APIs
 
-## Student Login
+## Voter Login
 
 Login with email and referral code to receive OTP.
 
-**Endpoint**: `POST /student/login`  
+**Endpoint**: `POST /voter/login`  
 **Authentication**: Not required  
 **Role**: Not required
 
 ### Request
 
 ```http
-POST /api/student/login
+POST /api/voter/login
 Content-Type: application/json
 ```
 
@@ -189,13 +189,13 @@ Content-Type: application/json
 ```json
 {
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "role": "student",
+  "role": "voter",
   "user": {
     "id": "64a1b2c3d4e5f6a7b8c9d0e2",
     "name": "John Doe",
     "email": "john.doe@university.edu",
     "electionId": "64a1b2c3d4e5f6a7b8c9d0e3",
-    "electionName": "Student Council Election 2024",
+    "electionName": "Voter Council Election 2024",
     "message": "OTP sent to your email. Please check your inbox."
   }
 }
@@ -206,13 +206,13 @@ Content-Type: application/json
 ```json
 {
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "role": "student",
+  "role": "voter",
   "user": {
     "id": "64a1b2c3d4e5f6a7b8c9d0e2",
     "name": "John Doe",
     "email": "john.doe@university.edu",
     "electionId": "64a1b2c3d4e5f6a7b8c9d0e3",
-    "electionName": "Student Council Election 2024",
+    "electionName": "Voter Council Election 2024",
     "message": "You have already voted in this election",
     "alreadyVoted": true,
     "allowViewOnly": true
@@ -238,18 +238,18 @@ Content-Type: application/json
 
 ---
 
-## Get Student Profile
+## Get Voter Profile
 
-Get current student profile information.
+Get current voter profile information.
 
-**Endpoint**: `GET /student/profile`  
+**Endpoint**: `GET /voter/profile`  
 **Authentication**: Required (JWT)  
-**Role**: Student
+**Role**: Voter
 
 ### Request
 
 ```http
-GET /api/student/profile
+GET /api/voter/profile
 Authorization: Bearer <token>
 ```
 
@@ -257,8 +257,8 @@ Authorization: Bearer <token>
 
 ```json
 {
-  "studentId": "64a1b2c3d4e5f6a7b8c9d0e2",
-  "role": "student"
+  "voterId": "64a1b2c3d4e5f6a7b8c9d0e2",
+  "role": "voter"
 }
 ```
 
@@ -272,7 +272,7 @@ Create a new election with posts and candidates.
 
 **Endpoint**: `POST /election/create`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -284,7 +284,7 @@ Content-Type: application/json
 
 ```json
 {
-  "name": "Student Council Election 2024",
+  "name": "Voter Council Election 2024",
   "posts": [
     {
       "postName": "President",
@@ -322,7 +322,7 @@ Content-Type: application/json
 {
   "election": {
     "_id": "64a1b2c3d4e5f6a7b8c9d0e3",
-    "name": "Student Council Election 2024",
+    "name": "Voter Council Election 2024",
     "posts": [
       {
         "postName": "President",
@@ -369,13 +369,13 @@ Content-Type: application/json
 
 ---
 
-## Get Faculty Elections
+## Get Election Commissioner Elections
 
-Get all elections created by the current faculty.
+Get all elections created by the current commissioner.
 
 **Endpoint**: `GET /election/votes`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -391,7 +391,7 @@ Authorization: Bearer <token>
   "elections": [
     {
       "_id": "64a1b2c3d4e5f6a7b8c9d0e3",
-      "name": "Student Council Election 2024",
+      "name": "Voter Council Election 2024",
       "posts": [
         {
           "postName": "President",
@@ -424,7 +424,7 @@ Cast a single vote for a candidate.
 
 **Endpoint**: `POST /election/vote`  
 **Authentication**: Required (JWT)  
-**Role**: Student  
+**Role**: Voter  
 **Middleware**: timeMiddleware, otpMiddleware
 
 ### Request
@@ -451,7 +451,7 @@ Content-Type: application/json
   "message": "Vote cast successfully",
   "vote": {
     "_id": "64a1b2c3d4e5f6a7b8c9d0e4",
-    "studentId": "64a1b2c3d4e5f6a7b8c9d0e2",
+    "voterId": "64a1b2c3d4e5f6a7b8c9d0e2",
     "electionId": "64a1b2c3d4e5f6a7b8c9d0e3",
     "post": "President",
     "candidate": "Alice Johnson",
@@ -492,7 +492,7 @@ Cast votes for multiple posts in a single request.
 
 **Endpoint**: `POST /election/batch-vote`  
 **Authentication**: Required (JWT)  
-**Role**: Student  
+**Role**: Voter  
 **Middleware**: timeMiddleware, otpMiddleware
 
 ### Request
@@ -528,14 +528,14 @@ Content-Type: application/json
   "votes": [
     {
       "_id": "64a1b2c3d4e5f6a7b8c9d0e4",
-      "studentId": "64a1b2c3d4e5f6a7b8c9d0e2",
+      "voterId": "64a1b2c3d4e5f6a7b8c9d0e2",
       "electionId": "64a1b2c3d4e5f6a7b8c9d0e3",
       "post": "President",
       "candidate": "Alice Johnson"
     },
     {
       "_id": "64a1b2c3d4e5f6a7b8c9d0e5",
-      "studentId": "64a1b2c3d4e5f6a7b8c9d0e2",
+      "voterId": "64a1b2c3d4e5f6a7b8c9d0e2",
       "electionId": "64a1b2c3d4e5f6a7b8c9d0e3",
       "post": "Vice President",
       "candidate": "Carol Davis"
@@ -552,7 +552,7 @@ Get the current status of an election.
 
 **Endpoint**: `GET /election/:electionId/status`  
 **Authentication**: Required (JWT)  
-**Role**: Student or Faculty
+**Role**: Voter or Election Commissioner
 
 ### Request
 
@@ -576,11 +576,11 @@ Authorization: Bearer <token>
 
 ## Get Election Status with Voting Status
 
-Get election status along with student's voting eligibility.
+Get election status along with voter's voting eligibility.
 
 **Endpoint**: `GET /election/:electionId/status-with-voting`  
 **Authentication**: Required (JWT)  
-**Role**: Student
+**Role**: Voter
 
 ### Request
 
@@ -621,7 +621,7 @@ Get election results (only available after resultTime).
 
 **Endpoint**: `GET /election/:electionId/results`  
 **Authentication**: Required (JWT)  
-**Role**: Student or Faculty
+**Role**: Voter or Election Commissioner
 
 ### Request
 
@@ -636,7 +636,7 @@ Authorization: Bearer <token>
 {
   "election": {
     "_id": "64a1b2c3d4e5f6a7b8c9d0e3",
-    "name": "Student Council Election 2024",
+    "name": "Voter Council Election 2024",
     "posts": [
       {
         "postName": "President",
@@ -686,7 +686,7 @@ GET /api/election/64a1b2c3d4e5f6a7b8c9d0e3/published-results
 {
   "election": {
     "_id": "64a1b2c3d4e5f6a7b8c9d0e3",
-    "name": "Student Council Election 2024",
+    "name": "Voter Council Election 2024",
     "status": "RESULT_PUBLISHED",
     "posts": [...]
   },
@@ -706,7 +706,7 @@ Update election timing.
 
 **Endpoint**: `PUT /election/:electionId/timeline`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -745,7 +745,7 @@ Update posts and candidates in an election.
 
 **Endpoint**: `PUT /election/:electionId/posts`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -813,7 +813,7 @@ Generate and download PDF election report.
 
 **Endpoint**: `GET /election/:electionId/report`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -876,11 +876,11 @@ Authorization: Bearer <token>
 
 ## Get Detailed Analytics
 
-Get detailed election analytics (faculty only).
+Get detailed election analytics (commissioner only).
 
 **Endpoint**: `GET /election/:electionId/detailed-analytics`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -939,7 +939,7 @@ GET /api/election/64a1b2c3d4e5f6a7b8c9d0e3
 {
   "election": {
     "_id": "64a1b2c3d4e5f6a7b8c9d0e3",
-    "name": "Student Council Election 2024",
+    "name": "Voter Council Election 2024",
     "posts": [
       {
         "postName": "President",
@@ -971,7 +971,7 @@ Get all voters registered for an election.
 
 **Endpoint**: `GET /voters/:electionId`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -1008,7 +1008,7 @@ Add a new voter to an election.
 
 **Endpoint**: `POST /voters/`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -1054,7 +1054,7 @@ Update voter information.
 
 **Endpoint**: `PUT /voters/:voterId`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -1092,7 +1092,7 @@ Delete a single voter.
 
 **Endpoint**: `DELETE /voters/:voterId`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -1117,7 +1117,7 @@ Delete multiple voters.
 
 **Endpoint**: `DELETE /voters/`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -1151,11 +1151,11 @@ Content-Type: application/json
 
 ## Verify Face
 
-Verify student face before voting.
+Verify voter face before voting.
 
 **Endpoint**: `POST /face/verify`  
 **Authentication**: Required (JWT)  
-**Role**: Student
+**Role**: Voter
 
 ### Request
 
@@ -1198,7 +1198,7 @@ Content-Type: application/json
 ```json
 {
   "success": false,
-  "message": "No face data registered for this account. Contact your faculty."
+  "message": "No face data registered for this account. Contact your commissioner."
 }
 ```
 
@@ -1206,11 +1206,11 @@ Content-Type: application/json
 
 ## Upload Face Encoding
 
-Upload face encoding for a student (faculty action).
+Upload face encoding for a voter (commissioner action).
 
 **Endpoint**: `POST /face/upload`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -1222,7 +1222,7 @@ Content-Type: application/json
 
 ```json
 {
-  "studentId": "64a1b2c3d4e5f6a7b8c9d0e2",
+  "voterId": "64a1b2c3d4e5f6a7b8c9d0e2",
   "image": "data:image/jpeg;base64,/9j/4AAQSkZJRg..."
 }
 ```
@@ -1244,7 +1244,7 @@ Generate face encoding from an image.
 
 **Endpoint**: `POST /face/generate-encoding`  
 **Authentication**: Required (JWT)  
-**Role**: Faculty
+**Role**: Election Commissioner
 
 ### Request
 
@@ -1273,11 +1273,11 @@ Content-Type: application/json
 
 ## Get Face Verification Status
 
-Check face verification status for current student.
+Check face verification status for current voter.
 
 **Endpoint**: `GET /face/status`  
 **Authentication**: Required (JWT)  
-**Role**: Student
+**Role**: Voter
 
 ### Request
 

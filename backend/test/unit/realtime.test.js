@@ -17,7 +17,7 @@ const now = () => new Date();
 const minutesFromNow = (n) => new Date(Date.now() + n * 60_000);
 const minutesAgo = (n) => new Date(Date.now() - n * 60_000);
 
-// ── Mock Student model ────────────────────────────────────────────────────────
+// ── Mock Voter model ────────────────────────────────────────────────────────
 jest.mock('../../models/Voter', () => ({
     findById: jest.fn(),
 }));

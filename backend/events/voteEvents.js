@@ -13,7 +13,7 @@ const VOTE_EVENTS = {
 // Emit event when a vote is successfully cast
 const emitVoteCast = (voteData) => {
   eventBus.emitWithMetadata(VOTE_EVENTS.VOTE_CAST, {
-    studentId: voteData.studentId,
+    voterId: voteData.voterId,
     electionId: voteData.electionId,
     postId: voteData.post,
     candidateId: voteData.candidate,
@@ -27,7 +27,7 @@ const emitVoteCast = (voteData) => {
 // Emit event when a vote fails
 const emitVoteFailed = (errorData) => {
   eventBus.emitWithMetadata(VOTE_EVENTS.VOTE_FAILED, {
-    studentId: errorData.studentId,
+    voterId: errorData.voterId,
     electionId: errorData.electionId,
     postId: errorData.post,
     error: errorData.error,
@@ -41,7 +41,7 @@ const emitVoteFailed = (errorData) => {
 // Emit event when batch votes are cast
 const emitBatchVoteCast = (batchVoteData) => {
   eventBus.emitWithMetadata(VOTE_EVENTS.VOTE_BATCH_CAST, {
-    studentId: batchVoteData.studentId,
+    voterId: batchVoteData.voterId,
     electionId: batchVoteData.electionId,
     votes: batchVoteData.votes,
     count: batchVoteData.votes.length,

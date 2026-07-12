@@ -198,7 +198,7 @@ const ElectionDetailsPage = () => {
                 <div className="card">
                     <div style={{ marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <h2 style={{ marginBottom: '1.5rem', fontSize: '1.5rem' }}>Election Details</h2>
-                        {role === 'faculty' && canEditElection(election) && (
+                        {role === 'commissioner' && canEditElection(election) && (
                             <button
                                 className="btn btn-secondary"
                                 onClick={handleEditElection}
@@ -339,7 +339,7 @@ const ElectionDetailsPage = () => {
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', flexWrap: 'wrap' }}>
-                        {role === 'faculty' && electionStatus === 'RESULT_PUBLISHED' && (
+                        {role === 'commissioner' && electionStatus === 'RESULT_PUBLISHED' && (
                             <button
                                 className="btn btn-secondary"
                                 onClick={async () => {

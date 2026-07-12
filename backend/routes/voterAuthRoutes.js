@@ -2,12 +2,12 @@ const express = require("express");
 const { voterLogin } = require("../controllers/voterAuthController");
 const authMiddleware = require("../middleware/authMiddleware");
 const roleCheck = require("../middleware/roleMiddleware");
-const { validateStudentLogin, handleValidationErrors } = require("../middleware/validationMiddleware");
+const { validateVoterLogin, handleValidationErrors } = require("../middleware/validationMiddleware");
 
 const router = express.Router();
 
 // 🔐 Voter login (domain + referral check)
-router.post("/login", validateStudentLogin, handleValidationErrors, voterLogin);
+router.post("/login", validateVoterLogin, handleValidationErrors, voterLogin);
 
 const Voter = require("../models/Voter");
 
@@ -15,7 +15,7 @@ const Voter = require("../models/Voter");
 router.get(
     "/profile",
     authMiddleware,
-    roleCheck(["student"]),
+    roleCheck(["voter"]),
     async (req, res) => {
         try {
             const voter = await Voter.findById(req.user.userId);
@@ -23,8 +23,8 @@ router.get(
                 return res.status(404).json({ message: "Voter not found" });
             }
             res.json({
-                studentId: voter._id,
-                role: "student",
+                voterId: voter._id,
+                role: "voter",
                 name: voter.name,
                 email: voter.email,
                 rollNo: voter.rollNo,

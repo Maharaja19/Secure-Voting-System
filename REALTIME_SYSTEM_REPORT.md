@@ -16,12 +16,12 @@ A comprehensive real-time update system has been implemented across the entire a
 
 | Phase | Feature | Status | Files Changed |
 |---|---|---|---|
-| 1 | Global Live IST Clock | ✅ Done | `RealTimeClock.jsx`, `FacultyDashboard.jsx`, `ElectionResultsPage.jsx` |
+| 1 | Global Live IST Clock | ✅ Done | `RealTimeClock.jsx`, `ElectionCommissionerDashboard.jsx`, `ElectionResultsPage.jsx` |
 | 2 | Election Countdown | ✅ Done | `CountdownTimer.jsx`, `global.css` |
-| 3 | Real-Time Election Status | ✅ Done | `useElectionStatus.js` (NEW), `StudentDashboard.jsx`, `ElectionDetailsPage.jsx`, `EnhancedElectionResults.jsx` |
+| 3 | Real-Time Election Status | ✅ Done | `useElectionStatus.js` (NEW), `VoterDashboard.jsx`, `ElectionDetailsPage.jsx`, `EnhancedElectionResults.jsx` |
 | 4 | Real-Time Voting Statistics | ✅ Done | `LiveElectionStats.jsx`, `ElectionDetailsPage.jsx` |
-| 5 | OTP Expiry Countdown | ✅ Done | `OtpCountdown.jsx` (NEW), `electionController.js`, `electionRoutes.js`, `StudentDashboard.jsx` |
-| 6 | Face Verification Expiry | ✅ Done | `FaceVerificationCountdown.jsx` (NEW), `electionController.js`, `electionRoutes.js`, `StudentDashboard.jsx` |
+| 5 | OTP Expiry Countdown | ✅ Done | `OtpCountdown.jsx` (NEW), `electionController.js`, `electionRoutes.js`, `VoterDashboard.jsx` |
+| 6 | Face Verification Expiry | ✅ Done | `FaceVerificationCountdown.jsx` (NEW), `electionController.js`, `electionRoutes.js`, `VoterDashboard.jsx` |
 | 7 | Result Publication Monitoring | ✅ Done | `EnhancedElectionResults.jsx` |
 | 8 | Timezone Audit | ✅ Done | `timeUtils.js`, `timeUtilsFrontend.js` |
 | — | Tests | ✅ Done | `realtime.test.js` (NEW, 65/65 pass) |
@@ -37,20 +37,20 @@ Rather than relying on polling to detect status transitions, a dedicated hook re
 **Why this approach:**  
 - Zero-latency visual transitions (no waiting for a 15s or 30s poll cycle)  
 - Single source of truth for transition detection  
-- Reusable across `StudentDashboard`, `ElectionDetailsPage`, and `EnhancedElectionResults`  
+- Reusable across `VoterDashboard`, `ElectionDetailsPage`, and `EnhancedElectionResults`  
 
 ### Phase 5 & 6 — New Backend Endpoints
 
 | Endpoint | Purpose | Auth |
 |---|---|---|
-| `GET /election/:id/otp-status` | Returns `{ expired, remainingMs, otpExpiry }` | Student only |
-| `GET /election/:id/face-status` | Returns `{ faceVerified, remainingMs, expired }` | Student only |
+| `GET /election/:id/otp-status` | Returns `{ expired, remainingMs, otpExpiry }` | Voter only |
+| `GET /election/:id/face-status` | Returns `{ faceVerified, remainingMs, expired }` | Voter only |
 
-Both fields (`otpExpiry`, `faceVerificationExpiry`) are `select: false` in the Student model and are explicitly selected with `+field` syntax.
+Both fields (`otpExpiry`, `faceVerificationExpiry`) are `select: false` in the Voter model and are explicitly selected with `+field` syntax.
 
 ### Phase 7 — Instant Results
 
-Previously, results publication detection waited for a 10-second `setInterval` poll. The refactored component now uses `useElectionStatus` to detect `RESULT_PUBLISHED` the moment `resultTime` passes (within 1 second), immediately calling `fetchResults()`. The slow 10s poll was replaced with a leaner 30s analytics refresh (faculty only).
+Previously, results publication detection waited for a 10-second `setInterval` poll. The refactored component now uses `useElectionStatus` to detect `RESULT_PUBLISHED` the moment `resultTime` passes (within 1 second), immediately calling `fetchResults()`. The slow 10s poll was replaced with a leaner 30s analytics refresh (commissioner only).
 
 ---
 
@@ -100,9 +100,9 @@ Previously, results publication detection waited for a 10-second `setInterval` p
 | CountdownTimer | Every 1 second | `setInterval` |
 | OTP Countdown | Every 1 second (local) | Fetched once, decrements locally |
 | Face Verification Countdown | Every 1 second (local) | Fetched once, decrements locally |
-| Live Stats (Faculty Dashboard) | Every 15 seconds | `useCallback` + `setInterval` |
+| Live Stats (Election Commissioner Dashboard) | Every 15 seconds | `useCallback` + `setInterval` |
 | Live Stats (Election Details) | Every 15 seconds | `useCallback` + `setInterval` |
-| Results (Faculty Analytics) | Every 30 seconds | `useEffect` + `setInterval` |
+| Results (Election Commissioner Analytics) | Every 30 seconds | `useEffect` + `setInterval` |
 | Results publication detection | Every 1 second (client-side) | `useElectionStatus` |
 
 ---
@@ -153,11 +153,11 @@ timeUtils.js  | 100% Stmts | 100% Branch | 100% Funcs | 100% Lines
 
 ## Manual Verification Checklist
 
-- [ ] **Clock**: Seconds tick every second on Faculty Dashboard, Student Dashboard, Election Details, Results page
+- [ ] **Clock**: Seconds tick every second on Election Commissioner Dashboard, Voter Dashboard, Election Details, Results page
 - [ ] **Countdown labels**: Create upcoming election — confirm "Starts In" label, then "Ends In" once live
 - [ ] **Urgency**: Set endTime 3 minutes from now — confirm timer turns amber then red with pulse
 - [ ] **Status transitions**: Observe status badge change without page refresh at startTime and endTime
 - [ ] **Live stats**: Network tab confirms `/live-stats` calls at 15-second intervals
-- [ ] **OTP Countdown**: Observe shrinking progress bar in Student Dashboard, auto-logout at zero
+- [ ] **OTP Countdown**: Observe shrinking progress bar in Voter Dashboard, auto-logout at zero
 - [ ] **Results publication**: Set resultTime 1 minute in future — confirm results appear within 1 second of resultTime without refresh
 - [ ] **Timezone**: All displayed times show IST; MongoDB stores UTC (verify via Atlas)

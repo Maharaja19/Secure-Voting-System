@@ -37,10 +37,10 @@ const LandingPage = () => {
                             A premium, secure, and transparent voting experience designed for the next generation of academic leaders.
                         </motion.p>
                         <motion.div variants={itemVariants} className={styles.heroButtons}>
-                            <Link to="/login/student" className="btn btn-primary btn-large" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                            <Link to="/login/voter" className="btn btn-primary btn-large" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                                 <GraduationCap size={20} /> Voter Portal <ArrowRight size={16} />
                             </Link>
-                            <Link to="/login/faculty" className="btn btn-outline btn-large" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                            <Link to="/login/commissioner" className="btn btn-outline btn-large" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                                 <School size={20} /> Election Commissioner Administration
                             </Link>
                         </motion.div>

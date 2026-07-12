@@ -187,7 +187,7 @@ const UploadExcelForm = () => {
                                 <span className={styles.statLabel}>Total Rows</span>
                             </div>
                             <div className={styles.statBox}>
-                                <span className={`${styles.statVal} ${styles.statSuccess}`}>{resultSummary.studentsAdded}</span>
+                                <span className={`${styles.statVal} ${styles.statSuccess}`}>{resultSummary.votersAdded}</span>
                                 <span className={styles.statLabel}>Imported</span>
                             </div>
                             <div className={styles.statBox}>

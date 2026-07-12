@@ -11,8 +11,8 @@
 # TABLE OF CONTENTS
 
 1. [Overview](#overview)
-2. [Collection: Students](#collection-students)
-3. [Collection: Faculty](#collection-faculty)
+2. [Collection: Voters](#collection-voters)
+3. [Collection: Election Commissioner](#collection-commissioner)
 4. [Collection: Elections](#collection-elections)
 5. [Collection: Votes](#collection-votes)
 6. [Collection: AuditLogs](#collection-auditlogs)
@@ -29,8 +29,8 @@
 
 The system uses MongoDB as the primary database with the following collections:
 
-- **students**: Registered student voters
-- **faculty**: Faculty administrators
+- **voters**: Registered voter voters
+- **commissioner**: Election Commissioner administrators
 - **elections**: Election configurations
 - **votes**: Individual vote records
 - **auditlogs**: System activity logs
@@ -51,10 +51,10 @@ mongodb://localhost:27017/voting-system
 
 ---
 
-# COLLECTION: STUDENTS
+# COLLECTION: VOTERS
 
 ## Purpose
-Store registered student voters and their authentication data including face recognition encodings.
+Store registered voter voters and their authentication data including face recognition encodings.
 
 ## Schema
 
@@ -146,7 +146,7 @@ Store registered student voters and their authentication data including face rec
 ## Field Descriptions
 
 ### Identity Fields
-- **name**: Full name of the student (required)
+- **name**: Full name of the voter (required)
 - **email**: College email address (required, lowercase)
 - **rollNumber**: Unique roll number (required)
 - **phone**: Contact phone number (optional)
@@ -157,16 +157,16 @@ Store registered student voters and their authentication data including face rec
 - **otpUsed**: Flag indicating if OTP has been used
 
 ### Voting Fields
-- **votes**: Map tracking which posts the student has voted for
+- **votes**: Map tracking which posts the voter has voted for
   - Key: Post name (String)
   - Value: Boolean (true if voted, false if not)
-- **electionId**: Reference to the election this student is registered for
+- **electionId**: Reference to the election this voter is registered for
 
 ### Face Recognition Fields
 - **faceEncoding**: 128D face encoding vector (nullable, validated length)
 - **faceVerified**: Flag indicating if face has been verified
 - **faceVerificationExpiry**: When current verification expires (hidden)
-- **photoUrl**: URL to student photo (nullable)
+- **photoUrl**: URL to voter photo (nullable)
 - **photoUploaded**: Flag indicating if photo has been uploaded
 
 ### Timestamp Fields
@@ -207,10 +207,10 @@ Store registered student voters and their authentication data including face rec
 
 ---
 
-# COLLECTION: FACULTY
+# COLLECTION: COMMISSIONER
 
 ## Purpose
-Store faculty administrators and their authentication credentials.
+Store commissioner administrators and their authentication credentials.
 
 ## Schema
 
@@ -240,8 +240,8 @@ Store faculty administrators and their authentication credentials.
   },
   role: {
     type: String,
-    enum: ["faculty"],
-    default: "faculty"
+    enum: ["commissioner"],
+    default: "commissioner"
   },
   authMethod: {
     type: String,
@@ -262,13 +262,13 @@ Store faculty administrators and their authentication credentials.
 ## Field Descriptions
 
 ### Identity Fields
-- **name**: Full name of the faculty member (required)
+- **name**: Full name of the commissioner member (required)
 - **email**: Email address (required, unique, lowercase)
 - **phone**: Contact phone number (optional)
 
 ### Authentication Fields
 - **password**: Hashed password (bcrypt, 10 rounds, hidden by default)
-- **role**: User role (fixed as "faculty")
+- **role**: User role (fixed as "commissioner")
 - **authMethod**: Authentication method ("local" or "google")
 
 ### Timestamp Fields
@@ -280,7 +280,7 @@ Store faculty administrators and their authentication credentials.
 Password hashing is handled automatically via pre-save hook:
 
 ```javascript
-FacultySchema.pre("save", async function (next) {
+ElectionCommissionerSchema.pre("save", async function (next) {
   if (!this.isModified("password") || !this.password || this.authMethod !== "local") {
     return next();
   }
@@ -295,7 +295,7 @@ FacultySchema.pre("save", async function (next) {
 
 ### comparePassword
 ```javascript
-FacultySchema.methods.comparePassword = async function (candidatePassword) {
+ElectionCommissionerSchema.methods.comparePassword = async function (candidatePassword) {
   if (this.authMethod === "google" || !this.password) {
     return false;
   }
@@ -309,9 +309,9 @@ FacultySchema.methods.comparePassword = async function (candidatePassword) {
 {
   "_id": "64a1b2c3d4e5f6a7b8c9d0e1",
   "name": "Dr. John Smith",
-  "email": "faculty@university.edu",
+  "email": "commissioner@university.edu",
   "phone": "+1234567890",
-  "role": "faculty",
+  "role": "commissioner",
   "authMethod": "local",
   "createdAt": "2024-01-15T09:00:00.000Z",
   "updatedAt": "2024-01-15T09:00:00.000Z"
@@ -323,7 +323,7 @@ FacultySchema.methods.comparePassword = async function (candidatePassword) {
 1. **name**: Required, trimmed
 2. **email**: Required, unique, lowercase, trimmed
 3. **authMethod**: Must be "local" or "google"
-4. **role**: Fixed as "faculty"
+4. **role**: Fixed as "commissioner"
 
 ---
 
@@ -384,7 +384,7 @@ Store election configurations, posts, candidates, and status information.
   },
   createdBy: {
     type: ObjectId,
-    ref: "Faculty",
+    ref: "Election Commissioner",
     required: true
   },
   reportPath: {
@@ -419,7 +419,7 @@ Store election configurations, posts, candidates, and status information.
 
 ### Election Information
 - **name**: Election name (required)
-- **referralCode**: Unique code for student login (required, unique)
+- **referralCode**: Unique code for voter login (required, unique)
 - **allowedDomain**: Email domain restriction (required)
 
 ### Posts and Candidates
@@ -435,7 +435,7 @@ Store election configurations, posts, candidates, and status information.
 - **resultTime**: When results are published (required)
 
 ### Administrative
-- **createdBy**: Reference to faculty who created the election (required)
+- **createdBy**: Reference to commissioner who created the election (required)
 - **reportPath**: Path to generated PDF report (nullable)
 - **reportGenerated**: Flag indicating if report has been generated
 - **resultsEmailSent**: Flag indicating if results email has been sent
@@ -456,7 +456,7 @@ Store election configurations, posts, candidates, and status information.
 ```json
 {
   "_id": "64a1b2c3d4e5f6a7b8c9d0e3",
-  "name": "Student Council Election 2024",
+  "name": "Voter Council Election 2024",
   "posts": [
     {
       "postName": "President",
@@ -521,9 +521,9 @@ Store individual vote records for audit and analytics purposes.
 ```javascript
 {
   _id: ObjectId,
-  studentId: {
+  voterId: {
     type: ObjectId,
-    ref: "Student",
+    ref: "Voter",
     required: true
   },
   electionId: {
@@ -557,7 +557,7 @@ Store individual vote records for audit and analytics purposes.
 ## Field Descriptions
 
 ### Vote Details
-- **studentId**: Reference to student who cast the vote (required)
+- **voterId**: Reference to voter who cast the vote (required)
 - **electionId**: Reference to election (required)
 - **post**: Position/post name (required)
 - **candidate**: Candidate name voted for (required)
@@ -574,7 +574,7 @@ Store individual vote records for audit and analytics purposes.
 ```json
 {
   "_id": "64a1b2c3d4e5f6a7b8c9d0e4",
-  "studentId": "64a1b2c3d4e5f6a7b8c9d0e2",
+  "voterId": "64a1b2c3d4e5f6a7b8c9d0e2",
   "electionId": "64a1b2c3d4e5f6a7b8c9d0e3",
   "post": "President",
   "candidate": "Alice Johnson",
@@ -586,7 +586,7 @@ Store individual vote records for audit and analytics purposes.
 
 ## Validation Rules
 
-1. **studentId**: Required, must reference valid Student
+1. **voterId**: Required, must reference valid Voter
 2. **electionId**: Required, must reference valid Election
 3. **post**: Required
 4. **candidate**: Required
@@ -595,10 +595,10 @@ Store individual vote records for audit and analytics purposes.
 
 The collection has a unique index to prevent duplicate votes:
 ```javascript
-{ studentId: 1, electionId: 1, post: 1 }
+{ voterId: 1, electionId: 1, post: 1 }
 ```
 
-This ensures a student can vote only once per post per election.
+This ensures a voter can vote only once per post per election.
 
 ---
 
@@ -621,14 +621,14 @@ Comprehensive logging of all system activities for security, compliance, and aud
   role: {
     type: String,
     required: true,
-    enum: ['faculty', 'student'],
+    enum: ['commissioner', 'voter'],
     index: true
   },
   action: {
     type: String,
     required: true,
     enum: [
-      'faculty_login',
+      'commissioner_login',
       'election_create',
       'election_update',
       'excel_upload',
@@ -648,7 +648,7 @@ Comprehensive logging of all system activities for security, compliance, and aud
   },
   resourceModel: {
     type: String,
-    enum: ['Election', 'Student', 'Faculty', 'Vote', 'File']
+    enum: ['Election', 'Voter', 'Election Commissioner', 'Vote', 'File']
   },
   ipAddress: {
     type: String,
@@ -673,7 +673,7 @@ Comprehensive logging of all system activities for security, compliance, and aud
 
 ### Actor Information
 - **userId**: ID of user who performed the action (required, dynamic reference)
-- **role**: Role of the user (required, faculty or student)
+- **role**: Role of the user (required, commissioner or voter)
 
 ### Action Information
 - **action**: Type of action performed (required, enum)
@@ -694,7 +694,7 @@ Comprehensive logging of all system activities for security, compliance, and aud
 
 | Action Type | Description |
 |------------|-------------|
-| faculty_login | Faculty member login |
+| commissioner_login | Election Commissioner member login |
 | election_create | Election creation |
 | election_update | Election modification |
 | excel_upload | Excel file upload |
@@ -711,14 +711,14 @@ Comprehensive logging of all system activities for security, compliance, and aud
 {
   "_id": "64a1b2c3d4e5f6a7b8c9d0e6",
   "userId": "64a1b2c3d4e5f6a7b8c9d0e1",
-  "role": "faculty",
+  "role": "commissioner",
   "action": "election_create",
   "resourceId": "64a1b2c3d4e5f6a7b8c9d0e3",
   "resourceModel": "Election",
   "ipAddress": "192.168.1.100",
   "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)...",
   "metadata": {
-    "electionName": "Student Council Election 2024",
+    "electionName": "Voter Council Election 2024",
     "sessionId": "abc123"
   },
   "timestamp": "2024-02-15T10:00:00.000Z"
@@ -728,7 +728,7 @@ Comprehensive logging of all system activities for security, compliance, and aud
 ## Validation Rules
 
 1. **userId**: Required
-2. **role**: Required, must be "faculty" or "student"
+2. **role**: Required, must be "commissioner" or "voter"
 3. **action**: Required, must be one of the enum values
 4. **ipAddress**: Required
 5. **resourceModel**: If provided, must be one of the enum values
@@ -740,63 +740,63 @@ Comprehensive logging of all system activities for security, compliance, and aud
 ## Entity Relationship Diagram
 
 ```
-Faculty (1) ──creates──> Election (1)
+Election Commissioner (1) ──creates──> Election (1)
                           │
                           │ has (1:N)
                           ▼
-                    Student (N)
+                    Voter (N)
                           │
                           │ casts (1:N)
                           ▼
                       Vote (N)
 
-Faculty (1) ──logs──> AuditLog (N)
-Student (1) ──logs──> AuditLog (N)
+Election Commissioner (1) ──logs──> AuditLog (N)
+Voter (1) ──logs──> AuditLog (N)
 ```
 
 ## Relationship Details
 
-### Faculty → Election
+### Election Commissioner → Election
 - **Type**: One-to-Many
-- **Foreign Key**: Election.createdBy → Faculty._id
-- **Behavior**: Cascade delete not allowed (elections remain if faculty deleted)
+- **Foreign Key**: Election.createdBy → Election Commissioner._id
+- **Behavior**: Cascade delete not allowed (elections remain if commissioner deleted)
 
-### Election → Student
+### Election → Voter
 - **Type**: One-to-Many
-- **Foreign Key**: Student.electionId → Election._id
-- **Behavior**: Students must belong to an election
+- **Foreign Key**: Voter.electionId → Election._id
+- **Behavior**: Voters must belong to an election
 
-### Student → Vote
+### Voter → Vote
 - **Type**: One-to-Many
-- **Foreign Key**: Vote.studentId → Student._id
-- **Constraint**: Unique (studentId, electionId, post) to prevent duplicates
+- **Foreign Key**: Vote.voterId → Voter._id
+- **Constraint**: Unique (voterId, electionId, post) to prevent duplicates
 
 ### Election → Vote
 - **Type**: One-to-Many
 - **Foreign Key**: Vote.electionId → Election._id
 - **Behavior**: Votes reference election for aggregation
 
-### Faculty → AuditLog
+### Election Commissioner → AuditLog
 - **Type**: One-to-Many
-- **Foreign Key**: AuditLog.userId → Faculty._id
+- **Foreign Key**: AuditLog.userId → Election Commissioner._id
 - **Dynamic Reference**: refPath based on AuditLog.role
 
-### Student → AuditLog
+### Voter → AuditLog
 - **Type**: One-to-Many
-- **Foreign Key**: AuditLog.userId → Student._id
+- **Foreign Key**: AuditLog.userId → Voter._id
 - **Dynamic Reference**: refPath based on AuditLog.role
 
 ---
 
 # INDEXES
 
-## Collection: Students
+## Collection: Voters
 
 ```javascript
 // Composite unique index to prevent duplicate registrations
 { email: 1, electionId: 1 } - unique
 
-// Index for querying students by election
+// Index for querying voters by election
 { electionId: 1 }
 
 // Index for roll number lookups
@@ -806,7 +806,7 @@ Student (1) ──logs──> AuditLog (N)
 { email: 1 }
 ```
 
-## Collection: Faculty
+## Collection: Election Commissioner
 
 ```javascript
 // Unique index for email
@@ -822,7 +822,7 @@ Student (1) ──logs──> AuditLog (N)
 // Unique index for referral code
 { referralCode: 1 } - unique
 
-// Index for faculty's elections
+// Index for commissioner's elections
 { createdBy: 1 }
 
 // Index for status-based queries
@@ -839,19 +839,19 @@ Student (1) ──logs──> AuditLog (N)
 
 ```javascript
 // Unique index to prevent duplicate votes
-{ studentId: 1, electionId: 1, post: 1 } - unique
+{ voterId: 1, electionId: 1, post: 1 } - unique
 
 // Index for election vote counts
 { electionId: 1 }
 
-// Index for student vote history
-{ studentId: 1 }
+// Index for voter vote history
+{ voterId: 1 }
 
 // Index for chronological queries
 { timestamp: -1 }
 
-// Composite index for election + student queries
-{ electionId: 1, studentId: 1 }
+// Composite index for election + voter queries
+{ electionId: 1, voterId: 1 }
 ```
 
 ## Collection: AuditLogs
@@ -900,20 +900,20 @@ Student (1) ──logs──> AuditLog (N)
 ### Enum Fields
 - **enum**: Restrict to predefined values
 - **status**: ['UPCOMING', 'LIVE', 'COMPLETED', 'RESULT_PUBLISHED']
-- **role**: ['faculty', 'student']
+- **role**: ['commissioner', 'voter']
 - **authMethod**: ['local', 'google']
 
 ## Document-Level Validation
 
 ### Unique Constraints
-- **Faculty.email**: No duplicate faculty emails
+- **Election Commissioner.email**: No duplicate commissioner emails
 - **Election.referralCode**: No duplicate referral codes
-- **Vote**: No duplicate votes per student per post per election
+- **Vote**: No duplicate votes per voter per post per election
 
 ### Reference Validation
-- **Student.electionId**: Must reference valid Election
-- **Election.createdBy**: Must reference valid Faculty
-- **Vote.studentId**: Must reference valid Student
+- **Voter.electionId**: Must reference valid Election
+- **Election.createdBy**: Must reference valid Election Commissioner
+- **Vote.voterId**: Must reference valid Voter
 - **Vote.electionId**: Must reference valid Election
 
 ## Business Logic Validation
@@ -945,10 +945,10 @@ Migration scripts should be placed in `backend/scripts/migrations/`:
 
 ```javascript
 // migrations/001_add_face_fields.js
-const Student = require('../models/Student');
+const Voter = require('../models/Voter');
 
 module.exports = async function() {
-  await Student.updateMany(
+  await Voter.updateMany(
     {},
     {
       $set: {
@@ -974,10 +974,10 @@ mongodump --db voting-system --out ./backups/$(date +%Y%m%d)
 ### Rollback Script
 ```javascript
 // migrations/rollback_001_add_face_fields.js
-const Student = require('../models/Student');
+const Voter = require('../models/Voter');
 
 module.exports = async function() {
-  await Student.updateMany(
+  await Voter.updateMany(
     {},
     {
       $unset: {
@@ -996,15 +996,15 @@ module.exports = async function() {
 
 ### Consistency Checks
 ```javascript
-// Check orphaned students (no election)
-db.students.find({ electionId: { $exists: false } })
+// Check orphaned voters (no election)
+db.voters.find({ electionId: { $exists: false } })
 
-// Check orphaned votes (no student)
-db.votes.find({ studentId: { $exists: false } })
+// Check orphaned votes (no voter)
+db.votes.find({ voterId: { $exists: false } })
 
 // Check duplicate votes
 db.votes.aggregate([
-  { $group: { _id: { studentId: "$studentId", electionId: "$electionId", post: "$post" }, count: { $sum: 1 } } },
+  { $group: { _id: { voterId: "$voterId", electionId: "$electionId", post: "$post" }, count: { $sum: 1 } } },
   { $match: { count: { $gt: 1 } } }
 ])
 ```
@@ -1022,7 +1022,7 @@ db.votes.aggregate([
 
 ### Embedding vs References
 - **Embed**: Data always accessed together (candidates in posts)
-- **Reference**: Data accessed independently (students, elections)
+- **Reference**: Data accessed independently (voters, elections)
 
 ### Projection
 - Use select() to limit returned fields
@@ -1033,11 +1033,11 @@ db.votes.aggregate([
 ### Application-Level Caching
 - Redis for frequently accessed data
 - Cache election results during voting
-- Cache student face encodings
+- Cache voter face encodings
 
 ### TTL (Time To Live)
 - Election data: 5 minutes
-- Student data: 10 minutes
+- Voter data: 10 minutes
 - Results: 1 minute (during active voting)
 
 ## Connection Pooling

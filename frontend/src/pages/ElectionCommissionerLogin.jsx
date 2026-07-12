@@ -16,9 +16,9 @@ const ElectionCommissionerLogin = () => {
             try {
                 const user = JSON.parse(decodeURIComponent(userData));
                 localStorage.setItem('token', token);
-                localStorage.setItem('role', 'faculty');
+                localStorage.setItem('role', 'commissioner');
                 localStorage.setItem('user', JSON.stringify(user));
-                window.location.href = '/dashboard/faculty';
+                window.location.href = '/dashboard/commissioner';
             } catch (error) {
                 console.error('Error parsing user data:', error);
             }

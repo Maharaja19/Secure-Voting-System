@@ -35,7 +35,7 @@ if (
             commissioner = await ElectionCommissioner.create({
               name: profile.displayName,
               email,
-              role: "faculty",
+              role: "commissioner",
               authMethod: "google"
             });
           }

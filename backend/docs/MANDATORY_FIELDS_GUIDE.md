@@ -2,13 +2,13 @@
 
 ## ALL FIELDS ARE REQUIRED
 
-Your Excel file **MUST** have all 5 columns filled for every student:
+Your Excel file **MUST** have all 5 columns filled for every voter:
 
 | # | Column | Required | Example | Notes |
 |---|--------|----------|---------|-------|
 | 1 | **Name** | YES | `Rajesh Kumar` | Full name as per college records |
 | 2 | **Email** | YES | `rajesh@college.edu.in` | Must match election domain |
-| 3 | **RollNo** | YES | `2024CS01` | Roll number or student ID |
+| 3 | **RollNo** | YES | `2024CS01` | Roll number or voter ID |
 | 4 | **Phone** | YES | `9876543210` | 10-digit mobile number |
 | 5 | **Image** | YES | `rajesh.jpg` | Photo filename (JPG/PNG) |
 
@@ -96,7 +96,7 @@ Your Excel file **MUST** have all 5 columns filled for every student:
 When upload fails, you'll see:
 
 ```
-No students were added. Please check that your Excel file has 
+No voters were added. Please check that your Excel file has 
 ALL required columns: Name, Email, RollNo, Phone, and Image 
 (case-insensitive), and that email domains match the election's 
 allowed domain.
@@ -116,11 +116,11 @@ This tells you exactly which field is missing!
 ## Common Issues & Solutions
 
 ### Issue 1: Some Rows Skipped
-**Problem**: Only 45 out of 50 students added  
+**Problem**: Only 45 out of 50 voters added  
 **Solution**: Check the 5 missing rows for empty cells
 
 ### Issue 2: All Rows Skipped
-**Problem**: 0 students added from 50 rows  
+**Problem**: 0 voters added from 50 rows  
 **Solution**: 
 1. Verify column headers are correct
 2. Check if ANY row has missing data
@@ -150,16 +150,16 @@ Before clicking "Initiate Bulk Upload":
 
 You'll see:
 ```
-Students uploaded successfully
-   - Students Added: 50
+Voters uploaded successfully
+   - Voters Added: 50
    - Total Rows: 50
    - Skipped Rows: 0
 ```
 
 ### Next Steps:
-1. Upload actual photo files to `backend/uploads/student-photos/{electionId}/`
+1. Upload actual photo files to `backend/uploads/voter-photos/{electionId}/`
 2. Match filenames exactly as in Excel
-3. Test face verification with sample student
+3. Test face verification with sample voter
 
 ---
 
@@ -169,9 +169,9 @@ Copy this into Excel to test:
 
 ```
 Name,Email,RollNo,Phone,Image
-Test Student1,test1@college.edu.in,TEST001,9999999991,test1.jpg
-Test Student2,test2@college.edu.in,TEST002,9999999992,test2.jpg
-Test Student3,test3@college.edu.in,TEST003,9999999993,test3.jpg
+Test Voter1,test1@college.edu.in,TEST001,9999999991,test1.jpg
+Test Voter2,test2@college.edu.in,TEST002,9999999992,test2.jpg
+Test Voter3,test3@college.edu.in,TEST003,9999999993,test3.jpg
 ```
 
 Replace `college.edu.in` with your actual domain!

@@ -136,7 +136,7 @@ const getAuditLogsByTimeRange = async (startDate, endDate, limit = 50, page = 1)
 const getRecentSecurityEvents = async (hours = 24) => {
   try {
     const pastTime = new Date(Date.now() - (hours * 60 * 60 * 1000));
-    const securityActions = ['faculty_login', 'excel_upload', 'result_publish', 'report_download'];
+    const securityActions = ['commissioner_login', 'excel_upload', 'result_publish', 'report_download'];
     
     const logs = await AuditLog.find({
       action: { $in: securityActions },

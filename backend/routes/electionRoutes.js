@@ -32,17 +32,17 @@ const router = express.Router();
 router.post(
     "/create",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     validateElectionCreation,
     handleValidationErrors,
     createElection
 );
 
-// View elections created by faculty (MUST come before /:electionId route)
+// View elections created by commissioner (MUST come before /:electionId route)
 router.get(
     "/votes",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     getVotes
 );
 
@@ -50,7 +50,7 @@ router.get(
 router.post(
     "/vote",
     authMiddleware,
-    roleCheck(["student"]),
+    roleCheck(["voter"]),
     timeMiddleware,
     otpMiddleware,
     validateVote,
@@ -62,7 +62,7 @@ router.post(
 router.post(
     "/batch-vote",
     authMiddleware,
-    roleCheck(["student"]),
+    roleCheck(["voter"]),
     timeMiddleware,
     otpMiddleware,
     batchVote
@@ -72,7 +72,7 @@ router.post(
 router.post(
     "/verify-otp",
     authMiddleware,
-    roleCheck(["student"]),
+    roleCheck(["voter"]),
     verifyOtpOnly
 );
 
@@ -80,23 +80,23 @@ router.post(
 router.get(
     "/:electionId/status",
     authMiddleware,
-    roleCheck(["student", "faculty"]),
+    roleCheck(["voter", "commissioner"]),
     getElectionStatus
 );
 
-// Check election status with voting status for students
+// Check election status with voting status for voters
 router.get(
     "/:electionId/status-with-voting",
     authMiddleware,
-    roleCheck(["student"]),
+    roleCheck(["voter"]),
     getElectionStatusWithVotingStatus
 );
 
-// View results (after resultTime) - accessible to both faculty and students
+// View results (after resultTime) - accessible to both commissioner and voters
 router.get(
     "/:electionId/results",
     authMiddleware,
-    roleCheck(["faculty", "student"]),
+    roleCheck(["commissioner", "voter"]),
     getResults
 );
 
@@ -110,7 +110,7 @@ router.get(
 router.put(
     "/:electionId/timeline",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     updateElectionTimeline
 );
 
@@ -118,7 +118,7 @@ router.put(
 router.put(
     "/:electionId/posts",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     updateElectionPosts
 );
 
@@ -126,7 +126,7 @@ router.put(
 router.put(
     "/:electionId",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     updateElection
 );
 
@@ -134,7 +134,7 @@ router.put(
 router.get(
     "/:electionId/report",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     generateReport
 );
 
@@ -145,27 +145,27 @@ router.get(
     getLiveStats
 );
 
-// Phase 5: Get OTP expiry status (student only)
+// Phase 5: Get OTP expiry status (voter only)
 router.get(
     "/:electionId/otp-status",
     authMiddleware,
-    roleCheck(["student"]),
+    roleCheck(["voter"]),
     getOtpStatus
 );
 
-// Phase 6: Get face verification session status (student only)
+// Phase 6: Get face verification session status (voter only)
 router.get(
     "/:electionId/face-status",
     authMiddleware,
-    roleCheck(["student"]),
+    roleCheck(["voter"]),
     getFaceStatus
 );
 
-// Get detailed analytics (for faculty/admin)
+// Get detailed analytics (for commissioner/admin)
 router.get(
     "/:electionId/detailed-analytics",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     getDetailedAnalytics
 );
 

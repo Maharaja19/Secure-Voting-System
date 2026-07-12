@@ -3,21 +3,21 @@ const mongoose = require('mongoose');
 const auditLogSchema = new mongoose.Schema({
   userId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Faculty', // Initially designed for faculty, but can be extended
+    ref: 'ElectionCommissioner', // Initially designed for commissioner, but can be extended
     required: true,
     index: true
   },
   role: {
     type: String,
     required: true,
-    enum: ['faculty', 'student'],
+    enum: ['commissioner', 'voter'],
     index: true
   },
   action: {
     type: String,
     required: true,
     enum: [
-      'faculty_login',
+      'commissioner_login',
       'election_create',
       'election_update',
       'excel_upload',
@@ -37,7 +37,7 @@ const auditLogSchema = new mongoose.Schema({
   },
   resourceModel: {
     type: String,
-    enum: ['Election', 'Student', 'Faculty', 'Vote', 'File']
+    enum: ['Election', 'Voter', 'ElectionCommissioner', 'Vote', 'File']
   },
   ipAddress: {
     type: String,

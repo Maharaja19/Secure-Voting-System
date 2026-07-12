@@ -19,9 +19,9 @@ Amit Patel       | amit@college.edu.in    | 2024CS05 | 9876543214   | amit.jpg
 ## Column Rules
 
 ### Required Columns (ALL MANDATORY)
-- **Name**: Student's full name
+- **Name**: Voter's full name
 - **Email**: College email address (must match election domain)
-- **RollNo**: Roll number or student ID
+- **RollNo**: Roll number or voter ID
 - **Phone**: Mobile number for SMS notifications
 - **Image**: Photo filename (JPG or PNG format)
 
@@ -38,7 +38,7 @@ Amit Patel       | amit@college.edu.in    | 2024CS05 | 9876543214   | amit.jpg
 - `amit_patel_2024.png`
 
 ❌ **Incorrect:**
-- `IMG_1234.jpg` (unclear which student)
+- `IMG_1234.jpg` (unclear which voter)
 - `photo.jpg` (generic name)
 - `Rajesh Photo Final Version 2.jpg` (too long, spaces)
 
@@ -50,7 +50,7 @@ Amit Patel       | amit@college.edu.in    | 2024CS05 | 9876543214   | amit.jpg
 1. Open Microsoft Excel
 2. Create new workbook
 3. In Row 1, enter headers: `Name`, `Email`, `RollNo`, `Phone`, `Image`
-4. Fill in student data from Row 2 onwards
+4. Fill in voter data from Row 2 onwards
 5. Save as `.xlsx` format
 
 ### Method 2: Google Sheets
@@ -76,7 +76,7 @@ Priya Sharma,priya@college.edu.in,2024CS02,9876543211,priya.png
 
 ### Folder Structure
 ```
-student-photos/
+voter-photos/
 ├── rajesh.jpg
 ├── priya.png
 ├── mohammed.jpg
@@ -113,9 +113,9 @@ Before uploading:
 
 | Name | Email | RollNo | Phone | Image |
 |------|-------|--------|-------|-------|
-| Test Student1 | test1@gct.ac.in | TEST001 | 9999999991 | test1.jpg |
-| Test Student2 | test2@gct.ac.in | TEST002 | 9999999992 | test2.jpg |
-| Test Student3 | test3@gct.ac.in | TEST003 | | test3.jpg |
+| Test Voter1 | test1@gct.ac.in | TEST001 | 9999999991 | test1.jpg |
+| Test Voter2 | test2@gct.ac.in | TEST002 | 9999999992 | test2.jpg |
+| Test Voter3 | test3@gct.ac.in | TEST003 | | test3.jpg |
 
 Replace with your actual college domain!
 
@@ -125,7 +125,7 @@ Replace with your actual college domain!
 
 ❌ **Wrong Headers**
 ```
-Student Name | E-mail | Roll Number  ← Will NOT work
+Voter Name | E-mail | Roll Number  ← Will NOT work
 ```
 
 **Correct Headers**
@@ -147,11 +147,11 @@ John Doe | john@college.edu.in | CS101 | 9876543210 | john.jpg | ✓
 
 ## After Upload
 
-1. System creates student records
+1. System creates voter records
 2. Stores photo filenames in database
 3. Sends registration emails with referral code
-4. Students can login using email + referral code
-5. During first login, student's face is captured and verified against uploaded photo
+4. Voters can login using email + referral code
+5. During first login, voter's face is captured and verified against uploaded photo
 
 ---
 

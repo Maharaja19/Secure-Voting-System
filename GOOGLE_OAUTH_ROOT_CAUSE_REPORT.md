@@ -1,7 +1,7 @@
 # Google OAuth Root Cause Report
 
 ## Symptom
-The backend fails during faculty Google sign-in with:
+The backend fails during commissioner Google sign-in with:
 
 ```text
 TokenError: Malformed auth code
@@ -22,7 +22,7 @@ Route: [backend/routes/authRoutes.js](backend/routes/authRoutes.js)
 Route: [backend/routes/authRoutes.js](backend/routes/authRoutes.js)
 
 - The callback route is also handled by `passport.authenticate("google", ...)`.
-- On success, the route generates a JWT and redirects to the frontend faculty login page.
+- On success, the route generates a JWT and redirects to the frontend commissioner login page.
 - On failure, Passport raises the token exchange error before the success callback executes.
 
 ### 3. Passport GoogleStrategy configuration
@@ -33,7 +33,7 @@ File: [backend/config/passport.js](backend/config/passport.js)
   - `GOOGLE_CLIENT_SECRET`
   - `GOOGLE_CALLBACK_URL`
 - The strategy uses `callbackURL: process.env.GOOGLE_CALLBACK_URL`.
-- The strategy callback only handles profile-to-faculty lookup/creation after token exchange succeeds.
+- The strategy callback only handles profile-to-commissioner lookup/creation after token exchange succeeds.
 
 ## What Needs to Be Logged
 The application currently does not emit these values during the OAuth handshake, so they must be inspected via environment/runtime output if you want live confirmation:

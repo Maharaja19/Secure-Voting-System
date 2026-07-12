@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const Election = require("../models/Election");
-const Faculty = require("../models/Faculty");
+const ElectionCommissioner = require("../models/ElectionCommissioner");
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, "../.env") });
 
@@ -9,19 +9,19 @@ const run = async () => {
     await mongoose.connect(process.env.MONGO_URI);
     console.log("Connected to MongoDB");
 
-    // Find a faculty member
-    let faculty = await Faculty.findOne({});
-    if (!faculty) {
-      // Create a dummy faculty if none exists
-      faculty = await Faculty.create({
-        name: "Test Faculty",
-        email: "test.faculty@example.com",
+    // Find a commissioner member
+    let commissioner = await ElectionCommissioner.findOne({});
+    if (!commissioner) {
+      // Create a dummy commissioner if none exists
+      commissioner = await ElectionCommissioner.create({
+        name: "Test Commissioner",
+        email: "test.commissioner@example.com",
         password: "password123",
-        role: "faculty"
+        role: "commissioner"
       });
-      console.log("Created test faculty:", faculty._id);
+      console.log("Created test commissioner:", commissioner._id);
     } else {
-      console.log("Using existing faculty:", faculty._id, faculty.email);
+      console.log("Using existing commissioner:", commissioner._id, commissioner.email);
     }
 
     const now = new Date();
@@ -47,7 +47,7 @@ const run = async () => {
       startTime,
       endTime,
       resultTime,
-      createdBy: faculty._id
+      createdBy: commissioner._id
     });
 
     console.log("Created Election ID:", election._id);

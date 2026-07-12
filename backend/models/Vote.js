@@ -1,9 +1,9 @@
 const mongoose = require("mongoose");
 
 const VoteSchema = new mongoose.Schema({
-    studentId: {
+    voterId: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "Student",
+        ref: "Voter",
         required: true
     },
     electionId: {
@@ -25,7 +25,7 @@ const VoteSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
-// 🔐 double safety: one vote per student per post per election
-VoteSchema.index({ studentId: 1, electionId: 1, post: 1 }, { unique: true });
+// 🔐 double safety: one vote per voter per post per election
+VoteSchema.index({ voterId: 1, electionId: 1, post: 1 }, { unique: true });
 
 module.exports = mongoose.model("Vote", VoteSchema);

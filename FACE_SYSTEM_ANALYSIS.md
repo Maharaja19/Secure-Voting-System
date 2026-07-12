@@ -29,12 +29,12 @@ Relevant backend entry points:
 
 - `backend/routes/faceRoutes.js`
 - `backend/controllers/faceController.js`
-- `backend/models/Student.js`
+- `backend/models/Voter.js`
 
 The backend is responsible for:
 
 - authenticating the caller
-- fetching the stored student encoding
+- fetching the stored voter encoding
 - proxying the image or frame payload to the Python ML service
 - persisting face verification status and expiry metadata
 
@@ -54,25 +54,25 @@ The backend is responsible for:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `POST` | `/api/face/verify` | Student face verification after OTP/auth checks |
-| `POST` | `/api/face/verify-with-liveness` | Student verification using multiple frames |
-| `POST` | `/api/face/upload` | Faculty enrollment path for registering a student face |
+| `POST` | `/api/face/verify` | Voter face verification after OTP/auth checks |
+| `POST` | `/api/face/verify-with-liveness` | Voter verification using multiple frames |
+| `POST` | `/api/face/upload` | Election Commissioner enrollment path for registering a voter face |
 | `GET` | `/api/face/status` | Returns whether face verification is active and valid |
 | `POST` | `/api/face/generate-encoding` | Helper endpoint that returns an encoding for an uploaded image |
 
 ## Existing Enrollment Flow
 
-The enrollment path is currently driven by the faculty-facing upload endpoint.
+The enrollment path is currently driven by the commissioner-facing upload endpoint.
 
-1. Faculty submits a student ID and image through `/api/face/upload`.
-2. The backend verifies that the student exists.
+1. Election Commissioner submits a voter ID and image through `/api/face/upload`.
+2. The backend verifies that the voter exists.
 3. The backend calls `POST /encode-face` on the Python service.
 4. The Python service decodes the base64 image, resizes it, detects a single face, and extracts a 128-D embedding using `face_recognition.face_encodings()`.
-5. The backend stores the returned array in `Student.faceEncoding`.
-6. The student model encrypts the value in a pre-save hook before persistence.
+5. The backend stores the returned array in `Voter.faceEncoding`.
+6. The voter model encrypts the value in a pre-save hook before persistence.
 7. The backend records `faceRegisteredAt` when the upload succeeds.
 
-Observed storage behavior in `backend/models/Student.js`:
+Observed storage behavior in `backend/models/Voter.js`:
 
 - `faceEncoding` is stored as a mixed field and can contain either an array or encrypted payload
 - `faceEncodingEncrypted` marks whether the value is encrypted
@@ -82,8 +82,8 @@ Observed storage behavior in `backend/models/Student.js`:
 
 ### Single-Image Verification
 
-1. Student authenticates through the normal backend flow.
-2. The backend checks that face verification is required and that the student has a stored encoding.
+1. Voter authenticates through the normal backend flow.
+2. The backend checks that face verification is required and that the voter has a stored encoding.
 3. The backend calls `POST /verify-face` on the Python service.
 4. The Python service decodes the submitted image and extracts a 128-D embedding.
 5. The service computes Euclidean distance against the stored embedding.
@@ -105,8 +105,8 @@ The election controller enforces face verification at vote time when `FACE_VERIF
 
 The controller rejects voting if:
 
-- the student has no registered face encoding
-- the student has not completed face verification
+- the voter has no registered face encoding
+- the voter has not completed face verification
 - the verification session has expired
 
 ## Limitations Of `face_recognition`

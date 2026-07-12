@@ -149,7 +149,7 @@ const response = await axios.post(
   'http://localhost:5001/verify-face',
   {
     capturedImage: base64Image,
-    storedEncoding: student.faceEncoding
+    storedEncoding: voter.faceEncoding
   }
 );
 ```

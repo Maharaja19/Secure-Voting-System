@@ -78,7 +78,7 @@ const createElection = async (req, res) => {
         });
 
         // Log the election creation event for audit trail
-        logAuditEvent(createdBy, "faculty", "election_create", election._id, "Election", req);
+        logAuditEvent(createdBy, "commissioner", "election_create", election._id, "Election", req);
 
         res.status(201).json({
             message: "Election created successfully",
@@ -106,7 +106,7 @@ const createElection = async (req, res) => {
 const vote = async (req, res) => {
     try {
         const { electionId, post, candidate } = req.body;
-        const studentId = req.user.userId;
+        const voterId = req.user.userId;
 
         // Get election first to check timing
         const election = await Election.findById(electionId);
@@ -123,36 +123,36 @@ const vote = async (req, res) => {
             return res.status(403).json({ message: "Election has ended" });
         }
 
-        // Debug logging for student lookup
-        logger.debug("Student lookup - Searching for student:", {
-            studentId: studentId
+        // Debug logging for voter lookup
+        logger.debug("Voter lookup - Searching for voter:", {
+            voterId: voterId
         });
 
-        // Get student - use the one from otpMiddleware if available
-        let student = req.student;
-        if (!student) {
+        // Get voter - use the one from otpMiddleware if available
+        let voter = req.voter;
+        if (!voter) {
             // Fallback to fetching from database if not attached by middleware
-            student = await Voter.findById(studentId);
-            if (!student) {
-                return res.status(404).json({ message: "Student not found" });
+            voter = await Voter.findById(voterId);
+            if (!voter) {
+                return res.status(404).json({ message: "Voter not found" });
             }
         }
 
-        // Verify this student is for the correct election
-        if (student.electionId.toString() !== electionId.toString()) {
+        // Verify this voter is for the correct election
+        if (voter.electionId.toString() !== electionId.toString()) {
             logger.error("Election ID mismatch", {
                 requestElectionId: electionId,
-                studentElectionId: student.electionId
+                voterElectionId: voter.electionId
             });
-            return res.status(403).json({ message: "Student not authorized for this election" });
+            return res.status(403).json({ message: "Voter not authorized for this election" });
         }
 
         // Check if face verification is required and enabled
         const faceVerificationRequired = process.env.FACE_VERIFICATION_REQUIRED === 'true';
 
         if (faceVerificationRequired) {
-            // FAIL CLOSED: When face verification is required, students MUST have face encoding
-            if (!student.faceEncoding || student.faceEncoding.length === 0) {
+            // FAIL CLOSED: When face verification is required, voters MUST have face encoding
+            if (!voter.faceEncoding || voter.faceEncoding.length === 0) {
                 return res.status(403).json({
                     message: "Face verification is mandatory for voting. Your face encoding is not registered. Please contact your Election Commissioner administrator.",
                     requiresFaceEncoding: true
@@ -160,7 +160,7 @@ const vote = async (req, res) => {
             }
 
             // Check if verified
-            if (!student.faceVerified) {
+            if (!voter.faceVerified) {
                 return res.status(403).json({
                     message: "Face verification required before voting. Please complete face verification first.",
                     requiresFaceVerification: true
@@ -169,11 +169,11 @@ const vote = async (req, res) => {
 
             // Check if face verification session has expired
             const now = getUTCNow();
-            if (student.faceVerificationExpiry && student.faceVerificationExpiry < now) {
+            if (voter.faceVerificationExpiry && voter.faceVerificationExpiry < now) {
                 // Reset face verification status
-                student.faceVerified = false;
-                student.faceVerificationExpiry = null;
-                await student.save();
+                voter.faceVerified = false;
+                voter.faceVerificationExpiry = null;
+                await voter.save();
 
                 return res.status(403).json({
                     message: "Face verification session expired. Please verify again before voting.",
@@ -183,14 +183,14 @@ const vote = async (req, res) => {
             }
         }
 
-        logger.debug("Student lookup - Found student:", {
-            studentId: student._id,
-            studentName: student.name,
-            votes: student.votes
+        logger.debug("Voter lookup - Found voter:", {
+            voterId: voter._id,
+            voterName: voter.name,
+            votes: voter.votes
         });
 
-        // Check if student has already voted for this post
-        if (student.votes.get(post)) {
+        // Check if voter has already voted for this post
+        if (voter.votes.get(post)) {
             return res.status(403).json({ message: `You have already voted for the post: ${post}` });
         }
 
@@ -241,11 +241,11 @@ const vote = async (req, res) => {
 
         try {
             await session.withTransaction(async () => {
-                logger.info(`Creating vote record for student ${studentId} in election ${electionId}, post: ${post}, candidate: ${candidate}`);
+                logger.info(`Creating vote record for voter ${voterId} in election ${electionId}, post: ${post}, candidate: ${candidate}`);
 
                 // Create vote record in the votes collection
                 const voteRecord = await Vote.create([{
-                    studentId,
+                    voterId,
                     electionId,
                     post,
                     candidate,
@@ -283,17 +283,17 @@ const vote = async (req, res) => {
 
                 logger.debug(`Election update result:`, updateResult);
 
-                // Mark this post as voted for this student
-                student.votes.set(post, true);
+                // Mark this post as voted for this voter
+                voter.votes.set(post, true);
 
                 // Mark OTP as used to prevent reuse after first vote
-                student.otpUsed = true;
+                voter.otpUsed = true;
 
                 // Mark votes map as modified to ensure it's saved properly
-                student.markModified('votes');
+                voter.markModified('votes');
 
-                const studentSaveResult = await student.save({ session });
-                logger.info(`Student record updated successfully, voted posts:`, Array.from(student.votes.keys()));
+                const voterSaveResult = await voter.save({ session });
+                logger.info(`Voter record updated successfully, voted posts:`, Array.from(voter.votes.keys()));
             });
 
             logger.info('Transaction completed successfully');
@@ -332,11 +332,11 @@ const vote = async (req, res) => {
         } else {
             // Fallback block - without transaction session
             try {
-                logger.info(`Creating vote record for student ${studentId} in election ${electionId}, post: ${post}, candidate: ${candidate} (fallback)`);
+                logger.info(`Creating vote record for voter ${voterId} in election ${electionId}, post: ${post}, candidate: ${candidate} (fallback)`);
 
                 // Create vote record in the votes collection
                 const voteRecord = await Vote.create([{
-                    studentId,
+                    voterId,
                     electionId,
                     post,
                     candidate,
@@ -371,17 +371,17 @@ const vote = async (req, res) => {
 
                 logger.debug(`Election candidate vote count updated (fallback):`, updateResult);
 
-                // Mark this post as voted for this student
-                student.votes.set(post, true);
+                // Mark this post as voted for this voter
+                voter.votes.set(post, true);
 
                 // Mark OTP as used to prevent reuse after first vote
-                student.otpUsed = true;
+                voter.otpUsed = true;
 
                 // Mark votes map as modified to ensure it's saved properly
-                student.markModified('votes');
+                voter.markModified('votes');
 
-                await student.save();
-                logger.info(`Student record updated successfully (fallback), voted posts:`, Array.from(student.votes.keys()));
+                await voter.save();
+                logger.info(`Voter record updated successfully (fallback), voted posts:`, Array.from(voter.votes.keys()));
             } catch (fallbackError) {
                 logger.error("Fallback voting failed:", fallbackError);
                 if (fallbackError.code === 11000) {
@@ -399,7 +399,7 @@ const vote = async (req, res) => {
 
         // Emit event for vote cast
         emitVoteCast({
-            studentId,
+            voterId,
             electionId,
             post,
             candidate,
@@ -418,12 +418,12 @@ const vote = async (req, res) => {
  * =========================
  * BATCH VOTE FOR MULTIPLE POSTS
  * =========================
- * Student can vote for multiple posts with a single OTP validation
+ * Voter can vote for multiple posts with a single OTP validation
  */
 const batchVote = async (req, res) => {
     try {
         const { electionId, votes } = req.body; // votes is an array of { post, candidate }
-        const studentId = req.user.userId;
+        const voterId = req.user.userId;
 
         // Get election first to check timing
         const election = await Election.findById(electionId);
@@ -445,31 +445,31 @@ const batchVote = async (req, res) => {
             return res.status(400).json({ message: "At least one vote is required" });
         }
 
-        // Get student - use the one from otpMiddleware if available
-        let student = req.student;
-        if (!student) {
+        // Get voter - use the one from otpMiddleware if available
+        let voter = req.voter;
+        if (!voter) {
             // Fallback to fetching from database if not attached by middleware
-            student = await Voter.findById(studentId);
-            if (!student) {
-                return res.status(404).json({ message: "Student not found" });
+            voter = await Voter.findById(voterId);
+            if (!voter) {
+                return res.status(404).json({ message: "Voter not found" });
             }
         }
 
-        // Verify this student is for the correct election
-        if (student.electionId.toString() !== electionId.toString()) {
+        // Verify this voter is for the correct election
+        if (voter.electionId.toString() !== electionId.toString()) {
             logger.error("Election ID mismatch", {
                 requestElectionId: electionId,
-                studentElectionId: student.electionId
+                voterElectionId: voter.electionId
             });
-            return res.status(403).json({ message: "Student not authorized for this election" });
+            return res.status(403).json({ message: "Voter not authorized for this election" });
         }
 
         // Check if face verification is required and enabled
         const faceVerificationRequired = process.env.FACE_VERIFICATION_REQUIRED === 'true';
 
         if (faceVerificationRequired) {
-            // FAIL CLOSED: When face verification is required, students MUST have face encoding
-            if (!student.faceEncoding || student.faceEncoding.length === 0) {
+            // FAIL CLOSED: When face verification is required, voters MUST have face encoding
+            if (!voter.faceEncoding || voter.faceEncoding.length === 0) {
                 return res.status(403).json({
                     message: "Face verification is mandatory for voting. Your face encoding is not registered. Please contact your Election Commissioner administrator.",
                     requiresFaceEncoding: true
@@ -477,7 +477,7 @@ const batchVote = async (req, res) => {
             }
 
             // Check if verified
-            if (!student.faceVerified) {
+            if (!voter.faceVerified) {
                 return res.status(403).json({
                     message: "Face verification required before voting. Please complete face verification first.",
                     requiresFaceVerification: true
@@ -486,11 +486,11 @@ const batchVote = async (req, res) => {
 
             // Check if face verification session has expired
             const now = getUTCNow();
-            if (student.faceVerificationExpiry && student.faceVerificationExpiry < now) {
+            if (voter.faceVerificationExpiry && voter.faceVerificationExpiry < now) {
                 // Reset face verification status
-                student.faceVerified = false;
-                student.faceVerificationExpiry = null;
-                await student.save();
+                voter.faceVerified = false;
+                voter.faceVerificationExpiry = null;
+                await voter.save();
 
                 return res.status(403).json({
                     message: "Face verification session expired. Please verify again before voting.",
@@ -503,8 +503,8 @@ const batchVote = async (req, res) => {
         // Election already fetched above for timing check
         // Using the existing election variable
 
-        // Check if student has already voted in this election
-        if (student.votes.get(electionId.toString()) === true) {
+        // Check if voter has already voted in this election
+        if (voter.votes.get(electionId.toString()) === true) {
             return res.status(403).json({ message: "You have already voted in this election" });
         }
 
@@ -523,8 +523,8 @@ const batchVote = async (req, res) => {
                     const { post, candidate } = vote;
 
                     try {
-                        // Check if student has already voted for this post
-                        if (student.votes.get(post)) {
+                        // Check if voter has already voted for this post
+                        if (voter.votes.get(post)) {
                             errors.push(`Already voted for post: ${post}`);
                             continue;
                         }
@@ -545,14 +545,14 @@ const batchVote = async (req, res) => {
 
                         // Create vote record in the votes collection
                         const voteRecord = await Vote.create([{
-                            studentId,
+                            voterId,
                             electionId,
                             post,
                             candidate,
                             timestamp: new Date()
                         }], { session });
 
-                        logger.info(`Batch vote record created for student ${studentId}, post: ${post}, candidate: ${candidate}`);
+                        logger.info(`Batch vote record created for voter ${voterId}, post: ${post}, candidate: ${candidate}`);
 
                         // Update election counts
                         logger.debug("\n🚨 ELECTION UPDATE DETECTED");
@@ -582,7 +582,7 @@ const batchVote = async (req, res) => {
                         logger.debug(`Batch vote election candidate vote count updated for ${post} - ${candidate}:`, updateResult);
 
                         // Mark this post as voted in the votes Map
-                        student.votes.set(post, true);
+                        voter.votes.set(post, true);
                         results.push({ post, candidate, status: "success" });
 
                     } catch (voteError) {
@@ -593,18 +593,18 @@ const batchVote = async (req, res) => {
 
                 // Set election-level vote status ONLY after successful votes
                 if (results.length > 0) {
-                    logger.info(`Updating student record after ${results.length} successful votes`);
+                    logger.info(`Updating voter record after ${results.length} successful votes`);
 
-                    // Mark that student has voted in THIS election
-                    student.votes.set(electionId.toString(), true);
+                    // Mark that voter has voted in THIS election
+                    voter.votes.set(electionId.toString(), true);
                     // Mark OTP as used to prevent reuse
-                    student.otpUsed = true;
+                    voter.otpUsed = true;
 
                     // Mark votes map as modified to ensure it's saved properly
-                    student.markModified('votes');
-                    const studentSaveResult = await student.save({ session });
+                    voter.markModified('votes');
+                    const voterSaveResult = await voter.save({ session });
 
-                    logger.info(`Student record updated successfully after batch vote, voted posts:`, Array.from(student.votes.keys()));
+                    logger.info(`Voter record updated successfully after batch vote, voted posts:`, Array.from(voter.votes.keys()));
                 }
 
                 // If all votes failed, throw an error to rollback the transaction
@@ -668,8 +668,8 @@ const batchVote = async (req, res) => {
                     const { post, candidate } = vote;
 
                     try {
-                        // Check if student has already voted for this post
-                        if (student.votes.get(post)) {
+                        // Check if voter has already voted for this post
+                        if (voter.votes.get(post)) {
                             errors.push(`Already voted for post: ${post}`);
                             continue;
                         }
@@ -690,14 +690,14 @@ const batchVote = async (req, res) => {
 
                         // Create vote record in the votes collection (no session)
                         const voteRecord = await Vote.create([{
-                            studentId,
+                            voterId,
                             electionId,
                             post,
                             candidate,
                             timestamp: new Date()
                         }]);
 
-                        logger.info(`Batch vote record created (fallback) for student ${studentId}, post: ${post}, candidate: ${candidate}`);
+                        logger.info(`Batch vote record created (fallback) for voter ${voterId}, post: ${post}, candidate: ${candidate}`);
 
                         // Update election counts (no session)
                         logger.debug("\n🚨 ELECTION UPDATE DETECTED");
@@ -726,7 +726,7 @@ const batchVote = async (req, res) => {
                         logger.debug(`Batch vote election candidate vote count updated (fallback) for ${post} - ${candidate}:`, updateResult);
 
                         // Mark this post as voted in the votes Map
-                        student.votes.set(post, true);
+                        voter.votes.set(post, true);
                         results.push({ post, candidate, status: "success" });
 
                     } catch (voteError) {
@@ -737,18 +737,18 @@ const batchVote = async (req, res) => {
 
                 // Set election-level vote status ONLY after successful votes
                 if (results.length > 0) {
-                    logger.info(`Updating student record after ${results.length} successful votes (fallback)`);
+                    logger.info(`Updating voter record after ${results.length} successful votes (fallback)`);
 
-                    // Mark that student has voted in THIS election
-                    student.votes.set(electionId.toString(), true);
+                    // Mark that voter has voted in THIS election
+                    voter.votes.set(electionId.toString(), true);
                     // Mark OTP as used to prevent reuse
-                    student.otpUsed = true;
+                    voter.otpUsed = true;
 
                     // Mark votes map as modified to ensure it's saved properly
-                    student.markModified('votes');
-                    await student.save();
+                    voter.markModified('votes');
+                    await voter.save();
 
-                    logger.info(`Student record updated successfully after batch vote (fallback), voted posts:`, Array.from(student.votes.keys()));
+                    logger.info(`Voter record updated successfully after batch vote (fallback), voted posts:`, Array.from(voter.votes.keys()));
                 }
 
                 // If all votes failed, throw an error
@@ -781,7 +781,7 @@ const batchVote = async (req, res) => {
         // Emit event for batch vote cast
         if (results.length > 0) {
             emitBatchVoteCast({
-                studentId,
+                voterId,
                 electionId,
                 votes,
                 timestamp: new Date()
@@ -818,7 +818,7 @@ const getElectionStatus = async (req, res) => {
         const { electionId } = req.params;
 
         // IMPORTANT: Query election by ID ONLY - no creator restriction
-        // This allows both faculty and students (voters) to check election status
+        // This allows both commissioner and voters (voters) to check election status
         // Authentication and authorization are handled by middleware (authMiddleware, roleCheck)
         const election = await Election.findById(electionId);
         if (!election) {
@@ -863,7 +863,7 @@ const getResults = async (req, res) => {
         }
 
         // IMPORTANT: Query election by ID ONLY - no creator restriction
-        // This allows both faculty and students (voters) to view results
+        // This allows both commissioner and voters (voters) to view results
         // Authentication and authorization are handled by middleware (authMiddleware, roleCheck)
         const election = await Election.findById(electionId);
         if (!election) {
@@ -920,7 +920,7 @@ const getResults = async (req, res) => {
         });
 
         // Results are published, so return them with safe data handling
-        // Accessible to any authenticated user (faculty or student) after publication time
+        // Accessible to any authenticated user (commissioner or voter) after publication time
         res.status(200).json({
             election: election.name || "Unknown Election",
             posts: accuratePosts,
@@ -1025,29 +1025,29 @@ const getPublishedResults = async (req, res) => {
     }
 };
 
-// New function to get detailed election status with student voting status
+// New function to get detailed election status with voter voting status
 const getElectionStatusWithVotingStatus = async (req, res) => {
     try {
         const { electionId } = req.params;
-        const studentId = req.user.userId; // Get from authenticated user
+        const voterId = req.user.userId; // Get from authenticated user
 
-        // Get election and student
-        const [election, student] = await Promise.all([
+        // Get election and voter
+        const [election, voter] = await Promise.all([
             Election.findById(electionId),
-            Voter.findById(studentId)
+            Voter.findById(voterId)
         ]);
 
         if (!election) {
             return res.status(404).json({ message: "Election not found" });
         }
 
-        if (!student) {
-            return res.status(404).json({ message: "Student not found" });
+        if (!voter) {
+            return res.status(404).json({ message: "Voter not found" });
         }
 
-        // Verify student belongs to this election
-        if (student.electionId.toString() !== electionId) {
-            return res.status(403).json({ message: "Student not authorized for this election" });
+        // Verify voter belongs to this election
+        if (voter.electionId.toString() !== electionId) {
+            return res.status(403).json({ message: "Voter not authorized for this election" });
         }
 
         // Determine current election status dynamically
@@ -1056,8 +1056,8 @@ const getElectionStatusWithVotingStatus = async (req, res) => {
 
 
 
-        // Check if student has voted in this election
-        const hasVoted = Array.from(student.votes.values()).some(voted => voted === true);
+        // Check if voter has voted in this election
+        const hasVoted = Array.from(voter.votes.values()).some(voted => voted === true);
 
         // Determine appropriate message based on election status and voting status
         let message = "";
@@ -1128,10 +1128,10 @@ const getElectionStatusWithVotingStatus = async (req, res) => {
 
 const getVotes = async (req, res) => {
     try {
-        const facultyId = req.user.userId;
-        logger.debug("Fetching elections for user:", facultyId);
+        const commissionerId = req.user.userId;
+        logger.debug("Fetching elections for user:", commissionerId);
         // Mongoose handles string to ObjectId conversion automatically
-        const elections = await Election.find({ createdBy: facultyId });
+        const elections = await Election.find({ createdBy: commissionerId });
         logger.debug("Found", elections.length, "elections");
         res.status(200).json(elections);
     } catch (error) {
@@ -1149,13 +1149,13 @@ const getVotes = async (req, res) => {
  * =========================
  * UPDATE ELECTION TIMELINE
  * =========================
- * Faculty can modify election timeline before voting starts
+ * Election Commissioner can modify election timeline before voting starts
  */
 const updateElectionTimeline = async (req, res) => {
     try {
         const { electionId } = req.params;
         const { startTime, endTime, resultTime } = req.body;
-        const facultyId = req.user.userId;
+        const commissionerId = req.user.userId;
 
         // Validate electionId
         if (!mongoose.Types.ObjectId.isValid(electionId)) {
@@ -1188,7 +1188,7 @@ const updateElectionTimeline = async (req, res) => {
         // Find the election
         const election = await Election.findOne({
             _id: electionId,
-            createdBy: facultyId
+            createdBy: commissionerId
         });
 
         if (!election) {
@@ -1240,7 +1240,7 @@ const updateElectionTimeline = async (req, res) => {
 const generateReport = async (req, res) => {
     try {
         const { electionId } = req.params;
-        const facultyId = req.user.userId;
+        const commissionerId = req.user.userId;
 
         // Validate electionId
         if (!mongoose.Types.ObjectId.isValid(electionId)) {
@@ -1250,7 +1250,7 @@ const generateReport = async (req, res) => {
         // Find the election
         const election = await Election.findOne({
             _id: electionId,
-            createdBy: facultyId
+            createdBy: commissionerId
         }).populate('createdBy', 'name');
 
         if (!election) {
@@ -1753,7 +1753,7 @@ const generateReport = async (req, res) => {
         doc.end();
 
         // Log the report generation event for audit trail
-        logAuditEvent(facultyId, "faculty", "report_download", electionId, "Election", req);
+        logAuditEvent(commissionerId, "commissioner", "report_download", electionId, "Election", req);
 
     } catch (error) {
         logger.error("Generate Report Error:", error);
@@ -1765,13 +1765,13 @@ const generateReport = async (req, res) => {
  * =========================
  * UPDATE ELECTION POSTS AND CANDIDATES
  * =========================
- * Faculty can modify posts and candidates before voting starts
+ * Election Commissioner can modify posts and candidates before voting starts
  */
 const updateElectionPosts = async (req, res) => {
     try {
         const { electionId } = req.params;
         const { posts } = req.body;
-        const facultyId = req.user.userId;
+        const commissionerId = req.user.userId;
 
         // Validate electionId
         if (!mongoose.Types.ObjectId.isValid(electionId)) {
@@ -1786,7 +1786,7 @@ const updateElectionPosts = async (req, res) => {
         // Find the election
         const election = await Election.findOne({
             _id: electionId,
-            createdBy: facultyId
+            createdBy: commissionerId
         });
 
         if (!election) {
@@ -1829,13 +1829,13 @@ const updateElectionPosts = async (req, res) => {
  * =========================
  * UPDATE ENTIRE ELECTION
  * =========================
- * Faculty can modify entire election before voting starts
+ * Election Commissioner can modify entire election before voting starts
  */
 const updateElection = async (req, res) => {
     try {
         const { electionId } = req.params;
         const { name, posts, startTime, endTime, resultTime } = req.body;
-        const facultyId = req.user.userId;
+        const commissionerId = req.user.userId;
 
         // Validate electionId
         if (!mongoose.Types.ObjectId.isValid(electionId)) {
@@ -1845,7 +1845,7 @@ const updateElection = async (req, res) => {
         // Find the election
         const election = await Election.findOne({
             _id: electionId,
-            createdBy: facultyId
+            createdBy: commissionerId
         });
 
         if (!election) {
@@ -1971,7 +1971,7 @@ const getLiveStats = async (req, res) => {
 const getDetailedAnalytics = async (req, res) => {
     try {
         const { electionId } = req.params;
-        const facultyId = req.user.userId;
+        const commissionerId = req.user.userId;
         const now = getUTCNow();
 
         // Validate electionId
@@ -1982,7 +1982,7 @@ const getDetailedAnalytics = async (req, res) => {
         // Find the election
         const election = await Election.findOne({
             _id: electionId,
-            createdBy: facultyId
+            createdBy: commissionerId
         });
 
         if (!election) {
@@ -2099,27 +2099,27 @@ const getDetailedAnalytics = async (req, res) => {
  * =========================
  * PHASE 5: GET OTP STATUS
  * =========================
- * Returns remaining OTP validity for a student.
+ * Returns remaining OTP validity for a voter.
  * GET /election/:electionId/otp-status
- * Auth: student
+ * Auth: voter
  */
 const getOtpStatus = async (req, res) => {
     try {
-        const studentId = req.user.userId;
+        const voterId = req.user.userId;
 
         // otpExpiry is select: false, so we must explicitly select it
-        const student = await Voter.findById(studentId).select('+otpExpiry +otpUsed');
-        if (!student) {
-            return res.status(404).json({ message: "Student not found" });
+        const voter = await Voter.findById(voterId).select('+otpExpiry +otpUsed');
+        if (!voter) {
+            return res.status(404).json({ message: "Voter not found" });
         }
 
         // If OTP is used or has no expiry, treat as expired
-        if (student.otpUsed || !student.otpExpiry) {
+        if (voter.otpUsed || !voter.otpExpiry) {
             return res.status(200).json({ expired: true, remainingMs: 0 });
         }
 
         const now = getUTCNow();
-        const remainingMs = student.otpExpiry.getTime() - now.getTime();
+        const remainingMs = voter.otpExpiry.getTime() - now.getTime();
 
         if (remainingMs <= 0) {
             return res.status(200).json({ expired: true, remainingMs: 0 });
@@ -2128,7 +2128,7 @@ const getOtpStatus = async (req, res) => {
         return res.status(200).json({
             expired: false,
             remainingMs,
-            otpExpiry: student.otpExpiry.toISOString()
+            otpExpiry: voter.otpExpiry.toISOString()
         });
 
     } catch (error) {
@@ -2143,41 +2143,41 @@ const getOtpStatus = async (req, res) => {
  * =========================
  * Returns remaining face verification session validity.
  * GET /election/:electionId/face-status
- * Auth: student
+ * Auth: voter
  */
 const getFaceStatus = async (req, res) => {
     try {
-        const studentId = req.user.userId;
+        const voterId = req.user.userId;
 
-        const student = await Voter.findById(studentId).select('+faceVerificationExpiry');
-        if (!student) {
-            return res.status(404).json({ message: "Student not found" });
+        const voter = await Voter.findById(voterId).select('+faceVerificationExpiry');
+        if (!voter) {
+            return res.status(404).json({ message: "Voter not found" });
         }
 
-        if (!student.faceVerified) {
+        if (!voter.faceVerified) {
             return res.status(200).json({ faceVerified: false, remainingMs: 0 });
         }
 
-        if (!student.faceVerificationExpiry) {
+        if (!voter.faceVerificationExpiry) {
             // Verified but no expiry set — session is valid indefinitely
             return res.status(200).json({ faceVerified: true, remainingMs: null, noExpiry: true });
         }
 
         const now = getUTCNow();
-        const remainingMs = student.faceVerificationExpiry.getTime() - now.getTime();
+        const remainingMs = voter.faceVerificationExpiry.getTime() - now.getTime();
 
         if (remainingMs <= 0) {
             // Auto-reset on backend
-            student.faceVerified = false;
-            student.faceVerificationExpiry = null;
-            await student.save();
+            voter.faceVerified = false;
+            voter.faceVerificationExpiry = null;
+            await voter.save();
             return res.status(200).json({ faceVerified: false, expired: true, remainingMs: 0 });
         }
 
         return res.status(200).json({
             faceVerified: true,
             remainingMs,
-            faceVerificationExpiry: student.faceVerificationExpiry.toISOString()
+            faceVerificationExpiry: voter.faceVerificationExpiry.toISOString()
         });
 
     } catch (error) {
@@ -2190,40 +2190,40 @@ const getFaceStatus = async (req, res) => {
  * =========================
  * PHASE 6: VERIFY OTP ONLY
  * =========================
- * Compares the entered OTP against the student's stored OTP using bcrypt.
+ * Compares the entered OTP against the voter's stored OTP using bcrypt.
  * POST /api/election/verify-otp
- * Auth: student
+ * Auth: voter
  */
 const verifyOtpOnly = async (req, res) => {
     try {
         const { otp, electionId } = req.body;
-        const studentId = req.user.userId;
+        const voterId = req.user.userId;
 
         if (!otp || !electionId) {
             return res.status(400).json({ message: "OTP and electionId are required" });
         }
 
-        // Fetch student with OTP fields
-        const student = await Voter.findOne({
-            _id: studentId,
+        // Fetch voter with OTP fields
+        const voter = await Voter.findOne({
+            _id: voterId,
             electionId
         }).select('+otp +otpExpiry +otpUsed');
 
-        if (!student) {
-            return res.status(404).json({ message: "Student not found for this election" });
+        if (!voter) {
+            return res.status(404).json({ message: "Voter not found for this election" });
         }
 
-        if (student.otpUsed) {
+        if (voter.otpUsed) {
             return res.status(403).json({ message: "OTP already used" });
         }
 
         const now = getUTCNow();
-        if (student.otpExpiry && now > student.otpExpiry) {
+        if (voter.otpExpiry && now > voter.otpExpiry) {
             return res.status(403).json({ message: "OTP has expired. Please request a new one by logging in again." });
         }
 
-        if (!student.otp) {
-            return res.status(400).json({ message: "OTP not found for this student" });
+        if (!voter.otp) {
+            return res.status(400).json({ message: "OTP not found for this voter" });
         }
 
         const otpString = String(otp).trim();
@@ -2231,7 +2231,7 @@ const verifyOtpOnly = async (req, res) => {
             return res.status(400).json({ message: "Invalid OTP format. OTP must be 6 digits" });
         }
 
-        const isValid = await bcrypt.compare(otpString, student.otp);
+        const isValid = await bcrypt.compare(otpString, voter.otp);
 
         if (!isValid) {
             return res.status(412).json({ message: "Invalid OTP" });

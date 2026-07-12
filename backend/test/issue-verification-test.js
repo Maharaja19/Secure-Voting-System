@@ -58,13 +58,13 @@ console.log('Result: YES - Critical base64 characters (+/=) are escaped\n');
 console.log('\nISSUE A: Face Verification Disconnected from Voting Flow');
 console.log('----------------------------------------------------------\n');
 
-console.log('Test 1: Does student login route to face verification?');
-console.log('File: frontend/src/pages/StudentLogin.jsx (lines 16-35)');
-console.log('Finding: After successful login, navigates to /dashboard/student');
-console.log('Result: NO - Student login does NOT route to face verification\n');
+console.log('Test 1: Does voter login route to face verification?');
+console.log('File: frontend/src/pages/VoterLogin.jsx (lines 16-35)');
+console.log('Finding: After successful login, navigates to /dashboard/voter');
+console.log('Result: NO - Voter login does NOT route to face verification\n');
 
-console.log('Test 2: Can a student vote without face verification?');
-console.log('File: frontend/src/pages/StudentDashboard.jsx');
+console.log('Test 2: Can a voter vote without face verification?');
+console.log('File: frontend/src/pages/VoterDashboard.jsx');
 console.log('Finding: Frontend voting flow does not check face verification status');
 console.log('File: backend/controllers/electionController.js (lines 138-164)');
 console.log('Finding: Backend DOES check face verification before voting');
@@ -79,9 +79,9 @@ console.log('Result: NO - This is not the issue\n');
 
 console.log('Test 4: Can a voter without faceEncoding vote when FACE_VERIFICATION_REQUIRED=true?');
 console.log('File: backend/controllers/electionController.js (lines 139-141)');
-console.log('Code: if (faceVerificationRequired && student.faceEncoding && student.faceEncoding.length > 0)');
-console.log('Finding: If student has no faceEncoding, the check FAILS (condition is false)');
-console.log('Result: YES - Students without faceEncoding CAN vote when FACE_VERIFICATION_REQUIRED=true\n');
+console.log('Code: if (faceVerificationRequired && voter.faceEncoding && voter.faceEncoding.length > 0)');
+console.log('Finding: If voter has no faceEncoding, the check FAILS (condition is false)');
+console.log('Result: YES - Voters without faceEncoding CAN vote when FACE_VERIFICATION_REQUIRED=true\n');
 
 console.log('Test 5: Is there a Skip Verification button?');
 console.log('File: frontend/src/pages/FaceVerification.jsx');
@@ -94,8 +94,8 @@ console.log('Result: NO - No skip button found\n');
 console.log('\n=== SUMMARY ===\n');
 console.log('ISSUE A: Face verification disconnected from voting flow');
 console.log('Status: EXISTS - Multiple vulnerabilities found');
-console.log('  1. Student login does not route to face verification');
-console.log('  2. Students without faceEncoding can vote when FACE_VERIFICATION_REQUIRED=true');
+console.log('  1. Voter login does not route to face verification');
+console.log('  2. Voters without faceEncoding can vote when FACE_VERIFICATION_REQUIRED=true');
 console.log('  3. Frontend routing is disconnected from face verification requirement\n');
 
 console.log('ISSUE B: Global sanitization corrupts base64 image payloads');

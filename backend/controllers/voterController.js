@@ -12,17 +12,17 @@ const getVoters = async (req, res) => {
     try {
         const { electionId } = req.params;
         const { search } = req.query;
-        const facultyId = req.user.userId;
+        const commissionerId = req.user.userId;
 
         // Validate electionId
         if (!mongoose.Types.ObjectId.isValid(electionId)) {
             return res.status(400).json({ message: "Invalid election ID format" });
         }
 
-        // Check if election exists and belongs to faculty
+        // Check if election exists and belongs to commissioner
         const election = await Election.findOne({ 
             _id: electionId, 
-            createdBy: facultyId 
+            createdBy: commissionerId 
         });
 
         if (!election) {
@@ -83,7 +83,7 @@ const getVoters = async (req, res) => {
 const addVoter = async (req, res) => {
     try {
         const { electionId, name, email, rollNumber, phone } = req.body;
-        const facultyId = req.user.userId;
+        const commissionerId = req.user.userId;
 
         // Validate required fields
         if (!electionId || !name || !email || !rollNumber) {
@@ -95,10 +95,10 @@ const addVoter = async (req, res) => {
             return res.status(400).json({ message: "Invalid election ID format" });
         }
 
-        // Check if election exists and belongs to faculty
+        // Check if election exists and belongs to commissioner
         const election = await Election.findOne({ 
             _id: electionId, 
-            createdBy: facultyId 
+            createdBy: commissionerId 
         });
 
         if (!election) {
@@ -154,7 +154,7 @@ const updateVoter = async (req, res) => {
     try {
         const { voterId } = req.params;
         const { name, email, rollNumber } = req.body;
-        const facultyId = req.user.userId;
+        const commissionerId = req.user.userId;
 
         // Validate voterId
         if (!mongoose.Types.ObjectId.isValid(voterId)) {
@@ -173,10 +173,10 @@ const updateVoter = async (req, res) => {
             return res.status(404).json({ message: "Voter not found" });
         }
 
-        // Check if election exists and belongs to faculty
+        // Check if election exists and belongs to commissioner
         const election = await Election.findOne({ 
             _id: voter.electionId, 
-            createdBy: facultyId 
+            createdBy: commissionerId 
         });
 
         if (!election) {
@@ -228,7 +228,7 @@ const updateVoter = async (req, res) => {
 const deleteVoter = async (req, res) => {
     try {
         const { voterId } = req.params;
-        const facultyId = req.user.userId;
+        const commissionerId = req.user.userId;
 
         // Validate voterId
         if (!mongoose.Types.ObjectId.isValid(voterId)) {
@@ -242,10 +242,10 @@ const deleteVoter = async (req, res) => {
             return res.status(404).json({ message: "Voter not found" });
         }
 
-        // Check if election exists and belongs to faculty
+        // Check if election exists and belongs to commissioner
         const election = await Election.findOne({ 
             _id: voter.electionId, 
-            createdBy: facultyId 
+            createdBy: commissionerId 
         });
 
         if (!election) {
@@ -273,7 +273,7 @@ const deleteVoter = async (req, res) => {
 const deleteVoters = async (req, res) => {
     try {
         const { voterIds } = req.body;
-        const facultyId = req.user.userId;
+        const commissionerId = req.user.userId;
 
         // Validate voterIds
         if (!Array.isArray(voterIds) || voterIds.length === 0) {
@@ -300,10 +300,10 @@ const deleteVoters = async (req, res) => {
         // Get unique election IDs
         const electionIds = [...new Set(voters.map(voter => voter.electionId))];
 
-        // Check if all elections belong to faculty
+        // Check if all elections belong to commissioner
         const elections = await Election.find({
             _id: { $in: electionIds },
-            createdBy: facultyId
+            createdBy: commissionerId
         });
 
         if (elections.length !== electionIds.length) {

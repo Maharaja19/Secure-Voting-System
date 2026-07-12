@@ -38,11 +38,11 @@ The following files were updated to apply this correction:
    * This preserves backward compatibility for legacy queries and prevents database schema validation failures when loading older documents containing legacy statuses.
 
 ### Frontend
-1. **[StudentDashboard.jsx](file:///c:/Users/mmaha/Projects/Voting-System/frontend/src/pages/StudentDashboard.jsx):**
+1. **[VoterDashboard.jsx](file:///c:/Users/mmaha/Projects/Voting-System/frontend/src/pages/VoterDashboard.jsx):**
    * Imported and mounted the new `<ElectionTimeline>` component.
    * Rendered the timeline directly under the dashboard header to provide clear visual state indication.
 2. **[ElectionDetailsPage.jsx](file:///c:/Users/mmaha/Projects/Voting-System/frontend/src/pages/ElectionDetailsPage.jsx):**
-   * Imported and mounted the new `<ElectionTimeline>` component for both faculty (Control Center) and student views.
+   * Imported and mounted the new `<ElectionTimeline>` component for both commissioner (Control Center) and voter views.
 3. **[ElectionResultsPage.jsx](file:///c:/Users/mmaha/Projects/Voting-System/frontend/src/pages/ElectionResultsPage.jsx):**
    * Integrated `<ElectionTimeline>` component by retrieving the election metadata from the backend status endpoint and calculating the state dynamically.
 

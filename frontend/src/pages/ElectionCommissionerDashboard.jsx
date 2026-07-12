@@ -30,7 +30,7 @@ const ElectionCommissionerDashboard = () => {
 
     return (
         <div className={styles.dashboard}>
-            <Navbar role="faculty" />
+            <Navbar role="commissioner" />
 
             <motion.div
                 initial={{ opacity: 0 }}

@@ -8,12 +8,12 @@ const { validateExcelUpload, handleValidationErrors } = require("../middleware/v
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
 
-// 📤 Upload Excel (faculty-only)
+// 📤 Upload Excel (commissioner-only)
 // Note: Manual validation in controller instead of express-validator due to FormData/multer compatibility
 router.post(
     "/upload",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     upload.single("file"),
     uploadExcel
 );

@@ -20,10 +20,10 @@ const transporter = nodemailer.createTransport({
  * OTP will be sent separately during login
  * @param {string} to - Recipient email address
  * @param {string} referralCode - Election referral code
- * @param {string} studentName - Name of the student
+ * @param {string} voterName - Name of the voter
  * @param {object} electionDetails - Election information
  */
-const sendRegistrationEmail = async (to, referralCode, studentName, electionDetails) => {
+const sendRegistrationEmail = async (to, referralCode, voterName, electionDetails) => {
     logger.debug("📧 Registration Email Triggered");
 
     try {
@@ -60,7 +60,7 @@ const sendRegistrationEmail = async (to, referralCode, studentName, electionDeta
                     </div>
                     
                     <div style="padding: 30px 20px;">
-                        <p style="font-size: 16px; color: #334155;">Hello <strong>${studentName}</strong>,</p>
+                        <p style="font-size: 16px; color: #334155;">Hello <strong>${voterName}</strong>,</p>
                         <p style="font-size: 16px; color: #334155;">You have been successfully registered for:</p>
                         
                         <div style="background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); padding: 20px; border-radius: 8px; margin: 20px 0; text-align: center;">
@@ -99,7 +99,7 @@ const sendRegistrationEmail = async (to, referralCode, studentName, electionDeta
                         </div>
                         
                         <div style="text-align: center; margin: 30px 0;">
-                            <a href="${process.env.CLIENT_URL || 'https://d3uiapcq065by7.cloudfront.net'}/login/student"
+                            <a href="${process.env.CLIENT_URL || 'https://d3uiapcq065by7.cloudfront.net'}/login/voter"
                                style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold; font-size: 16px; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);">
                                 Go to Voting Portal →
                             </a>
@@ -134,13 +134,13 @@ const sendRegistrationEmail = async (to, referralCode, studentName, electionDeta
 };
 
 /**
- * Send OTP email for student login
+ * Send OTP email for voter login
  * @param {string} to - Recipient email address
  * @param {string} otp - The OTP to send
- * @param {string} studentName - Name of the student
+ * @param {string} voterName - Name of the voter
  * @param {string} electionName - Name of the election
  */
-const sendOTPEmail = async (to, otp, studentName, electionName) => {
+const sendOTPEmail = async (to, otp, voterName, electionName) => {
     try {
         const mailOptions = {
             from: process.env.EMAIL_USER,
@@ -153,7 +153,7 @@ const sendOTPEmail = async (to, otp, studentName, electionName) => {
                     </div>
                     
                     <div style="padding: 30px 20px;">
-                        <p style="font-size: 16px; color: #334155;">Hello <strong>${studentName}</strong>,</p>
+                        <p style="font-size: 16px; color: #334155;">Hello <strong>${voterName}</strong>,</p>
                         <p style="font-size: 16px; color: #334155;">Here's your one-time password to cast your vote in:</p>
                         
                         <div style="background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); padding: 15px; border-radius: 8px; margin: 15px 0; text-align: center;">

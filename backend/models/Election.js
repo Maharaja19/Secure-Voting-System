@@ -49,7 +49,7 @@ const ElectionSchema = new mongoose.Schema({
     },
     createdBy: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "Faculty",
+        ref: "ElectionCommissioner",
         required: true
     },
     reportPath: {

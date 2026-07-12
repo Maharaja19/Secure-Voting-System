@@ -46,7 +46,7 @@ const authMiddleware = async (req, res, next) => {
   if (req.user && req.user._id) {
     req.user = {
       userId: req.user._id.toString(),
-      role: "faculty",
+      role: "commissioner",
       authType: "session"
     };
     return next();

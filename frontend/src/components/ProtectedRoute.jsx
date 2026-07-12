@@ -28,7 +28,7 @@ const ProtectedRoute = ({ allowedRoles }) => {
     // If allowedRoles is specified and user's role is not in allowedRoles, redirect appropriately
     if (allowedRoles && !allowedRoles.includes(role)) {
         // Redirect to their own dashboard if they have a role but wrong one
-        return <Navigate to={role === 'faculty' ? '/dashboard/faculty' : '/dashboard/student'} replace />;
+        return <Navigate to={role === 'commissioner' ? '/dashboard/commissioner' : '/dashboard/voter'} replace />;
     }
 
     // If all checks pass, render the protected content

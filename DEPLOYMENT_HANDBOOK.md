@@ -260,7 +260,7 @@ The deployment objectives for the AI-Powered Secure Voting System are categorize
 4. **Auditors:** Review election integrity and compliance
 
 #### Use Cases
-1. **University Elections:** Student council, departmental elections
+1. **University Elections:** Voter council, departmental elections
 2. **Corporate Governance:** Board elections, shareholder voting
 3. **Government Elections:** Local government, municipal elections
 4. **Organizational Voting:** NGO elections, cooperative society elections

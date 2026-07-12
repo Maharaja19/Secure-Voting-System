@@ -16,7 +16,7 @@ const router = express.Router();
 router.get(
     "/:electionId",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     getVoters
 );
 
@@ -24,7 +24,7 @@ router.get(
 router.post(
     "/",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     addVoter
 );
 
@@ -32,7 +32,7 @@ router.post(
 router.put(
     "/:voterId",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     updateVoter
 );
 
@@ -40,7 +40,7 @@ router.put(
 router.delete(
     "/:voterId",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     deleteVoter
 );
 
@@ -48,7 +48,7 @@ router.delete(
 router.delete(
     "/",
     authMiddleware,
-    roleCheck(["faculty"]),
+    roleCheck(["commissioner"]),
     deleteVoters
 );
 

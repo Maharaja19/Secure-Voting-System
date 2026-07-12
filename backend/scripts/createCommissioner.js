@@ -2,31 +2,31 @@ const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 require("dotenv").config();
 
-const Faculty = require("../models/Faculty");
+const ElectionCommissioner = require("../models/ElectionCommissioner");
 
-const createFaculty = async () => {
+const createCommissioner = async () => {
     try {
         await mongoose.connect(process.env.MONGO_URI);
         console.log("DB connected");
 
-        const existing = await Faculty.findOne({ email: "admin@gct.ac.in" });
+        const existing = await ElectionCommissioner.findOne({ email: "admin@gct.ac.in" });
         if (existing) {
-            console.log("Faculty already exists");
+            console.log("Election Commissioner already exists");
             process.exit();
         }
 
         const hashedPassword = await bcrypt.hash("Admin@123", 10);
 
-        const faculty = await Faculty.create({
-            name: "Admin Faculty",
+        const commissioner = await ElectionCommissioner.create({
+            name: "Admin Commissioner",
             email: "admin@gct.ac.in",
             password: hashedPassword,
-            role: "faculty"
+            role: "commissioner"
         });
 
-        console.log("Faculty created successfully:");
+        console.log("Election Commissioner created successfully:");
         console.log({
-            email: faculty.email,
+            email: commissioner.email,
             password: "Admin@123"
         });
 
@@ -37,4 +37,4 @@ const createFaculty = async () => {
     }
 };
 
-createFaculty();
+createCommissioner();

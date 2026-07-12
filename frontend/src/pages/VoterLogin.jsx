@@ -9,14 +9,14 @@ import styles from '../styles/Auth.module.css';
 const VoterLogin = () => {
     const [email, setEmail] = useState('');
     const [referralCode, setReferralCode] = useState('');
-    const { loginStudent } = useAuth();
+    const { loginVoter } = useAuth();
     const navigate = useNavigate();
     const [isLoading, setIsLoading] = useState(false);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setIsLoading(true);
-        const result = await loginStudent(email, referralCode);
+        const result = await loginVoter(email, referralCode);
         if (result.success) {
             // Check if user has already voted (view-only mode)
             const userData = JSON.parse(localStorage.getItem('user'));
@@ -26,7 +26,7 @@ const VoterLogin = () => {
                 navigate(`/election/${userData.electionId}`);
             } else {
                 toast.success('Login Successful!');
-                navigate('/dashboard/student');
+                navigate('/dashboard/voter');
             }
         } else {
             toast.error(result.message);

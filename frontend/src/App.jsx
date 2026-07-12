@@ -21,28 +21,28 @@ const AnimatedRoutes = () => {
     <AnimatePresence mode="wait">
       <Routes location={location} key={location.pathname}>
         <Route path="/" element={<PageTransition><LandingPage /></PageTransition>} />
-        <Route path="/register/faculty" element={<Navigate to="/login/faculty" replace />} />
-        <Route path="/login/faculty" element={<PageTransition><ElectionCommissionerLogin /></PageTransition>} />
-        <Route path="/login/student" element={<PageTransition><VoterLogin /></PageTransition>} />
+        <Route path="/register/commissioner" element={<Navigate to="/login/commissioner" replace />} />
+        <Route path="/login/commissioner" element={<PageTransition><ElectionCommissionerLogin /></PageTransition>} />
+        <Route path="/login/voter" element={<PageTransition><VoterLogin /></PageTransition>} />
 
-        {/* Faculty Routes */}
-        <Route element={<ProtectedRoute allowedRoles={['faculty']} />}>
-          <Route path="/dashboard/faculty" element={<PageTransition><ElectionCommissionerDashboard /></PageTransition>} />
+        {/* Election Commissioner Routes */}
+        <Route element={<ProtectedRoute allowedRoles={['commissioner']} />}>
+          <Route path="/dashboard/commissioner" element={<PageTransition><ElectionCommissionerDashboard /></PageTransition>} />
         </Route>
 
-        {/* Student Routes */}
-        <Route element={<ProtectedRoute allowedRoles={['student']} />}>
+        {/* Voter Routes */}
+        <Route element={<ProtectedRoute allowedRoles={['voter']} />}>
           <Route path="/face-verification" element={<PageTransition><FaceVerification /></PageTransition>} />
-          <Route path="/dashboard/student" element={<PageTransition><VoterDashboard /></PageTransition>} />
+          <Route path="/dashboard/voter" element={<PageTransition><VoterDashboard /></PageTransition>} />
         </Route>
 
-        {/* Election Details Page - accessible to both faculty and students */}
-        <Route element={<ProtectedRoute allowedRoles={['faculty', 'student']} />}>
+        {/* Election Details Page - accessible to both commissioner and voters */}
+        <Route element={<ProtectedRoute allowedRoles={['commissioner', 'voter']} />}>
           <Route path="/election/:electionId" element={<PageTransition><ElectionDetailsPage /></PageTransition>} />
         </Route>
 
-        {/* Results Page - accessible to both faculty and students */}
-        <Route element={<ProtectedRoute allowedRoles={['faculty', 'student']} />}>
+        {/* Results Page - accessible to both commissioner and voters */}
+        <Route element={<ProtectedRoute allowedRoles={['commissioner', 'voter']} />}>
           <Route path="/election/:electionId/results" element={<PageTransition><ElectionResultsPage /></PageTransition>} />
         </Route>
 

@@ -82,7 +82,7 @@ const VoterSchema = new mongoose.Schema({
         type: String,
         default: null
     },
-    // Student photo for face recognition reference
+    // Voter photo for face recognition reference
     photoUrl: {
         type: String,
         default: null
@@ -155,4 +155,4 @@ VoterSchema.post('init', function(doc) {
 // 🔐 prevent same voter voting twice in same election
 VoterSchema.index({ email: 1, electionId: 1 }, { unique: true });
 
-module.exports = mongoose.model("Voter", VoterSchema, "students");
+module.exports = mongoose.model("Voter", VoterSchema, "voters");

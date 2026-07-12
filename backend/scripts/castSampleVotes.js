@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const Student = require("../models/Student");
+const Voter = require("../models/Voter");
 const Election = require("../models/Election");
 const Vote = require("../models/Vote");
 const dotenv = require("dotenv");
@@ -29,39 +29,39 @@ const castSampleVotes = async () => {
 
     console.log(`Using election: ${election.name} (${election._id})`);
 
-    // Get all students for this election
-    const students = await Student.find({ electionId: election._id });
-    if (students.length === 0) {
-      console.log("No students found for this election!");
+    // Get all voters for this election
+    const voters = await Voter.find({ electionId: election._id });
+    if (voters.length === 0) {
+      console.log("No voters found for this election!");
       return;
     }
 
-    console.log(`Found ${students.length} students`);
+    console.log(`Found ${voters.length} voters`);
 
     // Define vote distribution
-    // We'll have students vote for different candidates
+    // We'll have voters vote for different candidates
     // Use the actual posts from the election
     const firstPost = election.posts[0].postName;
     const secondPost = election.posts[1].postName;
     const thirdPost = election.posts[2].postName;
     
     const votesToCast = [
-      { studentId: students[0]._id, post: firstPost, candidate: election.posts[0].candidates[0].name },
-      { studentId: students[1]._id, post: firstPost, candidate: election.posts[0].candidates[0].name },
-      { studentId: students[2]._id, post: secondPost, candidate: election.posts[1].candidates[0].name },
-      { studentId: students[3]._id, post: secondPost, candidate: election.posts[1].candidates[1].name },
-      { studentId: students[4]._id, post: thirdPost, candidate: election.posts[2].candidates[1].name }
+      { voterId: voters[0]._id, post: firstPost, candidate: election.posts[0].candidates[0].name },
+      { voterId: voters[1]._id, post: firstPost, candidate: election.posts[0].candidates[0].name },
+      { voterId: voters[2]._id, post: secondPost, candidate: election.posts[1].candidates[0].name },
+      { voterId: voters[3]._id, post: secondPost, candidate: election.posts[1].candidates[1].name },
+      { voterId: voters[4]._id, post: thirdPost, candidate: election.posts[2].candidates[1].name }
     ];
 
     let voteCount = 0;
 
     for (const voteData of votesToCast) {
-      const { studentId, post, candidate } = voteData;
+      const { voterId, post, candidate } = voteData;
 
-      // Check if student has already voted for this post
-      const student = await Student.findById(studentId);
-      if (student.votes.get(post)) {
-        console.log(`Student ${student.name} has already voted for post: ${post}`);
+      // Check if voter has already voted for this post
+      const voter = await Voter.findById(voterId);
+      if (voter.votes.get(post)) {
+        console.log(`Voter ${voter.name} has already voted for post: ${post}`);
         continue;
       }
 
@@ -88,7 +88,7 @@ const castSampleVotes = async () => {
 
       // Create vote record
       await Vote.create({
-        studentId,
+        voterId,
         electionId: election._id,
         post,
         candidate,
@@ -113,13 +113,13 @@ const castSampleVotes = async () => {
         }
       );
 
-      // Mark student as having voted for this post
-      student.votes.set(post, true);
-      student.otpUsed = true;
-      student.markModified('votes');
-      await student.save();
+      // Mark voter as having voted for this post
+      voter.votes.set(post, true);
+      voter.otpUsed = true;
+      voter.markModified('votes');
+      await voter.save();
 
-      console.log(`Vote cast by ${student.name} for ${candidate}`);
+      console.log(`Vote cast by ${voter.name} for ${candidate}`);
       voteCount++;
     }
 

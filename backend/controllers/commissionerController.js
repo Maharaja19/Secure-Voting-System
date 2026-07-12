@@ -43,14 +43,14 @@ const commissionerLogin = async (req, res) => {
             return res.status(401).json({ message: "Invalid credentials" });
         }
 
-        const token = generateToken(commissioner._id, "faculty");
+        const token = generateToken(commissioner._id, "commissioner");
         
         // Log the login event for audit trail
-        logAuditEvent(commissioner._id, "faculty", "faculty_login", null, null, req);
+        logAuditEvent(commissioner._id, "commissioner", "commissioner_login", null, null, req);
 
         res.status(200).json({
             token,
-            role: "faculty",
+            role: "commissioner",
             user: {
                 id: commissioner._id,
                 name: commissioner.name,
@@ -242,7 +242,7 @@ const uploadExcel = async (req, res) => {
         }
 
         // Log the Excel upload event for audit trail
-        logAuditEvent(req.user.userId, "faculty", "excel_upload", electionId, "Election", req);
+        logAuditEvent(req.user.userId, "commissioner", "excel_upload", electionId, "Election", req);
 
         res.status(200).json(response);
 

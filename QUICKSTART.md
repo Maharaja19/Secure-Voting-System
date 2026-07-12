@@ -101,18 +101,18 @@ You should see:
 
 ## Test the Complete Flow
 
-### As Faculty:
+### As Election Commissioner:
 
-1. Navigate to `/login/faculty`
-2. Login with faculty credentials
+1. Navigate to `/login/commissioner`
+2. Login with commissioner credentials
 3. Create an election or use existing one
 4. Go to Voter Management
-5. Upload student photos (Excel or manual)
-6. Verify students have face encodings
+5. Upload voter photos (Excel or manual)
+6. Verify voters have face encodings
 
-### As Student:
+### As Voter:
 
-1. Navigate to `/login/student`
+1. Navigate to `/login/voter`
 2. Enter college email and referral code
 3. Receive OTP via email
 4. After OTP verification, you'll be redirected to Face Verification
@@ -254,8 +254,8 @@ To stop all services:
 ## Next Steps After Setup
 
 1. Verify all three services are running
-2. Test faculty login
-3. Test student login with OTP
+2. Test commissioner login
+3. Test voter login with OTP
 4. Test face verification with camera
 5. Test complete voting flow
 6. Test edge cases (already voted, session expiry)
@@ -296,8 +296,8 @@ You know everything is working when:
 
 - All three terminals show "running" messages
 - Frontend loads at `http://localhost:3000` (development) or `https://d3uiapcq065by7.cloudfront.net` (production)
-- You can login as faculty
-- You can login as student and receive OTP
+- You can login as commissioner
+- You can login as voter and receive OTP
 - Face verification page opens after OTP
 - Camera feed appears in face verification
 - Face verification succeeds

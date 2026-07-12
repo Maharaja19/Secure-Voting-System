@@ -32,7 +32,7 @@ const Navbar = ({ role }) => {
                         <ShieldCheck size={20} />
                     </div>
                     <span style={{ fontWeight: 800, fontSize: '1.25rem', letterSpacing: '-0.02em', color: 'var(--text-main)' }}>
-                        {role === 'faculty' ? 'Election Commissioner Portal' : 'Voter Portal'}
+                        {role === 'commissioner' ? 'Election Commissioner Portal' : 'Voter Portal'}
                     </span>
                 </div>
 
@@ -76,7 +76,7 @@ const Navbar = ({ role }) => {
 };
 
 Navbar.propTypes = {
-    role: PropTypes.oneOf(['faculty', 'student']).isRequired
+    role: PropTypes.oneOf(['commissioner', 'voter']).isRequired
 };
 
 export default Navbar;

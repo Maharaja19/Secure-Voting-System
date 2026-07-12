@@ -72,12 +72,12 @@ const checkAccountLockout = async (req, res, next) => {
     }
 
     // Determine model based on endpoint
-    const isFacultyRoute = req.path.includes('/faculty');
-    const Model = isFacultyRoute ? require('../models/ElectionCommissioner') : require('../models/Voter');
+    const isCommissionerRoute = req.path.includes('/commissioner');
+    const Model = isCommissionerRoute ? require('../models/ElectionCommissioner') : require('../models/Voter');
 
     // Find user with lockout fields
     const user = await Model.findOne(
-      isFacultyRoute ? { email: identifier } : { $or: [{ email: identifier }, { rollNumber: identifier }] }
+      isCommissionerRoute ? { email: identifier } : { $or: [{ email: identifier }, { rollNumber: identifier }] }
     ).select('+accountLocked +accountLockedUntil +failedLoginAttempts');
 
     if (!user) {

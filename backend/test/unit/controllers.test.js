@@ -40,7 +40,7 @@ describe('Controllers Unit Tests', () => {
       headers: {},
       ip: '127.0.0.1',
       connection: { remoteAddress: '127.0.0.1' },
-      user: { userId: 'faculty-id-123', role: 'faculty' }
+      user: { userId: 'commissioner-id-123', role: 'commissioner' }
     };
     res = {
       status: jest.fn().mockReturnThis(),
@@ -51,7 +51,7 @@ describe('Controllers Unit Tests', () => {
   });
 
   describe('commissionerLogin', () => {
-    test('should fail if faculty not found', async () => {
+    test('should fail if commissioner not found', async () => {
       req.body = { email: 'wrong@college.edu', password: 'password' };
       ElectionCommissioner.findOne.mockReturnValue({
         select: jest.fn().mockResolvedValue(null)
@@ -66,7 +66,7 @@ describe('Controllers Unit Tests', () => {
 
   describe('voterLogin', () => {
     test('should fail if election code is invalid', async () => {
-      req.body = { email: 'student@college.edu', referralCode: 'INVALID' };
+      req.body = { email: 'voter@college.edu', referralCode: 'INVALID' };
       Election.findOne.mockResolvedValue(null);
 
       await voterLogin(req, res);
@@ -75,8 +75,8 @@ describe('Controllers Unit Tests', () => {
       expect(res.json).toHaveBeenCalledWith({ message: 'Invalid election code. Please check and try again.' });
     });
 
-    test('should login view-only if student already voted', async () => {
-      req.body = { email: 'student@college.edu', referralCode: 'VALID' };
+    test('should login view-only if voter already voted', async () => {
+      req.body = { email: 'voter@college.edu', referralCode: 'VALID' };
       const mockElectionId = new mongoose.Types.ObjectId();
       const mockElection = {
         _id: mockElectionId,
@@ -86,21 +86,21 @@ describe('Controllers Unit Tests', () => {
       };
       Election.findOne.mockResolvedValue(mockElection);
 
-      const mockStudent = {
-        _id: 'student-id-123',
+      const mockVoter = {
+        _id: 'voter-id-123',
         name: 'Alice',
-        email: 'student@college.edu',
+        email: 'voter@college.edu',
         votes: {
           get: jest.fn().mockReturnValue(true)
         }
       };
-      Voter.findOne.mockResolvedValue(mockStudent);
+      Voter.findOne.mockResolvedValue(mockVoter);
 
       await voterLogin(req, res);
 
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-        role: 'student',
+        role: 'voter',
         user: expect.objectContaining({
           alreadyVoted: true,
           allowViewOnly: true
@@ -110,44 +110,44 @@ describe('Controllers Unit Tests', () => {
   });
 
   describe('uploadFaceEncoding', () => {
-    test('should require student ID and face encoding', async () => {
+    test('should require voter ID and face encoding', async () => {
       req.body = {};
       await uploadFaceEncoding(req, res);
       expect(res.status).toHaveBeenCalledWith(400);
     });
 
     test('should upload encoding if parameters are valid', async () => {
-      const studentId = new mongoose.Types.ObjectId().toString();
+      const voterId = new mongoose.Types.ObjectId().toString();
       const faceEncoding = Array(128).fill(0.1);
-      req.body = { studentId, faceEncoding };
+      req.body = { voterId, faceEncoding };
       
-      const mockStudent = {
-        _id: studentId,
+      const mockVoter = {
+        _id: voterId,
         name: 'Alice',
         email: 'alice@college.edu',
         electionId: new mongoose.Types.ObjectId(),
         save: jest.fn().mockResolvedValue(true)
       };
-      Voter.findById.mockResolvedValue(mockStudent);
-      Election.findOne.mockResolvedValue({ _id: mockStudent.electionId });
+      Voter.findById.mockResolvedValue(mockVoter);
+      Election.findOne.mockResolvedValue({ _id: mockVoter.electionId });
 
       await uploadFaceEncoding(req, res);
 
-      expect(mockStudent.faceEncoding).toEqual(faceEncoding);
+      expect(mockVoter.faceEncoding).toEqual(faceEncoding);
       expect(res.status).toHaveBeenCalledWith(200);
     });
   });
 
   describe('checkFaceVerificationStatus', () => {
     test('should show required if face encoding is registered but not verified', async () => {
-      req.user = { userId: 'student-id-123', role: 'student' };
-      const mockStudent = {
-        _id: 'student-id-123',
+      req.user = { userId: 'voter-id-123', role: 'voter' };
+      const mockVoter = {
+        _id: 'voter-id-123',
         faceEncoding: Array(128).fill(0.1),
         faceVerified: false
       };
       Voter.findById.mockReturnValue({
-        select: jest.fn().mockResolvedValue(mockStudent)
+        select: jest.fn().mockResolvedValue(mockVoter)
       });
 
       await checkFaceVerificationStatus(req, res);

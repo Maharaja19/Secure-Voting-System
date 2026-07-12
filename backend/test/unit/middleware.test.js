@@ -18,7 +18,7 @@ jest.mock('../../models/Voter');
 jest.mock('../../models/Election');
 jest.mock('../../config/jwt', () => ({
   verifyToken: jest.fn().mockImplementation((token) => {
-    if (token === 'valid-token') return { userId: 'student-id-123', role: 'student' };
+    if (token === 'valid-token') return { userId: 'voter-id-123', role: 'voter' };
     return null;
   })
 }));
@@ -66,7 +66,7 @@ describe('Middleware Unit Tests', () => {
       req.headers.authorization = 'Bearer valid-token';
       await authMiddleware(req, res, next);
       expect(next).toHaveBeenCalled();
-      expect(req.user.userId).toBe('student-id-123');
+      expect(req.user.userId).toBe('voter-id-123');
     });
 
     test('should reject invalid token', async () => {
@@ -86,15 +86,15 @@ describe('Middleware Unit Tests', () => {
 
   describe('roleMiddleware', () => {
     test('should allow user with allowed role', () => {
-      req.user = { role: 'faculty' };
-      const middleware = roleMiddleware(['faculty', 'admin']);
+      req.user = { role: 'commissioner' };
+      const middleware = roleMiddleware(['commissioner', 'admin']);
       middleware(req, res, next);
       expect(next).toHaveBeenCalled();
     });
 
     test('should block user with disallowed role', () => {
-      req.user = { role: 'student' };
-      const middleware = roleMiddleware(['faculty']);
+      req.user = { role: 'voter' };
+      const middleware = roleMiddleware(['commissioner']);
       middleware(req, res, next);
       expect(res.status).toHaveBeenCalledWith(403);
     });
@@ -133,7 +133,7 @@ describe('Middleware Unit Tests', () => {
       req.user = { userId: new mongoose.Types.ObjectId().toString() };
 
       const hashedOtp = await bcrypt.hash('123456', 10);
-      const mockStudent = {
+      const mockVoter = {
         _id: req.user.userId,
         electionId: req.body.electionId,
         otp: hashedOtp,
@@ -141,12 +141,12 @@ describe('Middleware Unit Tests', () => {
         otpUsed: false
       };
       Voter.findOne.mockReturnValue({
-        select: jest.fn().mockResolvedValue(mockStudent)
+        select: jest.fn().mockResolvedValue(mockVoter)
       });
 
       await otpMiddleware(req, res, next);
       expect(next).toHaveBeenCalled();
-      expect(req.student).toBeDefined();
+      expect(req.voter).toBeDefined();
     });
   });
 

@@ -73,7 +73,7 @@ describe('Base64 and HTML Sanitization Middleware', () => {
     const base64Image = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////wAALCAACAgIDAREA/EA';
     const mockReq = {
       body: {
-        student: {
+        voter: {
           name: '<script>alert("xss")</script>',
           capturedImage: base64Image
         }
@@ -87,8 +87,8 @@ describe('Base64 and HTML Sanitization Middleware', () => {
     sanitizeMiddleware(mockReq, mockRes, mockNext);
 
     expect(mockNext).toHaveBeenCalled();
-    expect(mockReq.body.student.capturedImage).toBe(base64Image);
-    expect(mockReq.body.student.name).not.toContain('<script>');
+    expect(mockReq.body.voter.capturedImage).toBe(base64Image);
+    expect(mockReq.body.voter.name).not.toContain('<script>');
   });
 
   test('should handle queries and parameters', () => {

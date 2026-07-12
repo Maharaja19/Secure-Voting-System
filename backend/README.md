@@ -1,7 +1,7 @@
 # Secure College E-Voting System (MERN Backend)
 
 A secure, role-based **College E-Voting System backend** built using the **MERN stack (MongoDB, Express, Node.js)**.  
-This system enables colleges to conduct **transparent, time-bound, OTP-secured elections** with **faculty-controlled administration** and **student-restricted voting**.
+This system enables colleges to conduct **transparent, time-bound, OTP-secured elections** with **commissioner-controlled administration** and **voter-restricted voting**.
 
 This project is designed with **real-world security, scalability, and interview readiness** in mind.
 
@@ -11,8 +11,8 @@ This project is designed with **real-world security, scalability, and interview 
 
 To design and implement a **secure digital voting platform** where:
 
-- Faculty members act as **election administrators**
-- Students can **vote only if eligible**
+- Election Commissioner members act as **election administrators**
+- Voters can **vote only if eligible**
 - Voting is **restricted by time, domain, OTP, and one-vote rule**
 - Election results are **automatically calculated and published only at the correct time**
 
@@ -20,8 +20,8 @@ To design and implement a **secure digital voting platform** where:
 
 ## Key Features
 
-### Faculty (Admin)
-- Faculty registration & login (email + password)
+### Election Commissioner (Admin)
+- Election Commissioner registration & login (email + password)
 - Create elections with:
   - Election name
   - Posts & candidates
@@ -29,12 +29,12 @@ To design and implement a **secure digital voting platform** where:
   - Result publish time
   - Allowed email domain (e.g. `gct.ac.in`)
 - Automatic **unique referral code generation** per election
-- Upload student voter list via **Excel file**
+- Upload voter voter list via **Excel file**
 - Full control over election lifecycle
 
 ---
 
-### Students (Voters)
+### Voters (Voters)
 - Login using:
   - College email ID
   - Referral code
@@ -42,7 +42,7 @@ To design and implement a **secure digital voting platform** where:
 - View election status (Upcoming / Ongoing / Results)
 - Vote **only during voting window**
 - OTP-based secure voting
-- One student → **only one vote**
+- One voter → **only one vote**
 - Cannot re-vote or reuse OTP
 
 ---
@@ -53,13 +53,13 @@ This project emphasizes **backend-enforced security**, not frontend trust.
 
 ### Security Layers
 - JWT-based authentication
-- Role-based authorization (Faculty / Student)
+- Role-based authorization (Election Commissioner / Voter)
 - Email domain validation
 - Referral code based election isolation
 - OTP used **only during voting**
 - OTP stored as **hashed value**
 - Time-based voting enforcement
-- One-vote-per-student enforced at DB level
+- One-vote-per-voter enforced at DB level
 - MongoDB indexes to prevent duplicates
 
 ---
@@ -72,7 +72,7 @@ Routes (Express)
 ↓
 Auth Middleware (JWT)
 ↓
-Role Middleware (Faculty / Student)
+Role Middleware (Election Commissioner / Voter)
 ↓
 Business Middleware (Time / OTP)
 ↓
@@ -108,19 +108,19 @@ Copy code
 
 backend/
 ├── controllers/
-│ ├── facultyController.js
-│ ├── studentController.js
+│ ├── commissionerController.js
+│ ├── voterController.js
 │ └── electionController.js
 │
 ├── models/
-│ ├── Faculty.js
-│ ├── Student.js
+│ ├── Election Commissioner.js
+│ ├── Voter.js
 │ ├── Election.js
 │ └── Vote.js
 │
 ├── routes/
-│ ├── facultyRoutes.js
-│ ├── studentRoutes.js
+│ ├── commissionerRoutes.js
+│ ├── voterAuthRoutes.js
 │ └── electionRoutes.js
 │
 ├── middleware/
@@ -176,15 +176,15 @@ Copy code
 MongoDB Connected
 Server running on port 5000
 🧪 API Flow Summary
-Faculty
-POST /api/faculty/login
+Election Commissioner
+POST /api/commissioner/login
 
 POST /api/election/create
 
-POST /api/faculty/upload (Excel upload)
+POST /api/commissioner/upload (Excel upload)
 
-Student
-POST /api/student/login
+Voter
+POST /api/voter/login
 
 POST /api/election/vote
 
@@ -194,12 +194,12 @@ GET /api/election/:id/status
 GET /api/election/:id/results
 
 🗂️ Excel Upload Format
-Faculty uploads an Excel file with columns:
+Election Commissioner uploads an Excel file with columns:
 
 nginx
 Copy code
 Name | Email | RollNumber
-Only students:
+Only voters:
 
 Matching allowed email domain
 
@@ -212,14 +212,14 @@ are allowed to vote.
 📊 Voting Logic Summary
 markdown
 Copy code
-Student Login
+Voter Login
    ↓
 JWT Issued
    ↓
 Voting Request
    ↓
 Check:
-  - Role = student
+  - Role = voter
   - Election time window
   - OTP validity
   - Has not voted
@@ -236,7 +236,7 @@ At the time of development, npm audit reports known vulnerabilities with no avai
 
 Since:
 
-Excel upload is restricted to authenticated faculty
+Excel upload is restricted to authenticated commissioner
 
 Parsing is done server-side only
 

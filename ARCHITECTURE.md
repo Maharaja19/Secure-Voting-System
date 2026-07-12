@@ -26,17 +26,17 @@
 
 ## Authentication Flow
 
-### Student Voting Flow (NEW with Face Recognition)
+### Voter Voting Flow (NEW with Face Recognition)
 
 ```
 ┌─────────┐
-│ Student │
+│ Voter │
 └────┬────┘
      │
      │ 1. Login with Email + Referral Code
      ▼
 ┌─────────────────────────────────┐
-│  Student Login Page             │
+│  Voter Login Page             │
 │  - Enter email                  │
 │  - Enter referral code          │
 └────────┬────────────────────────┘
@@ -69,7 +69,7 @@
          │ 5. Verification Success
          ▼
 ┌─────────────────────────────────┐
-│  Student Dashboard              │
+│  Voter Dashboard              │
 │  - View candidates              │
 │  - Cast votes                   │
 │  - Submit with OTP              │
@@ -84,10 +84,10 @@
 └─────────────────────────────────┘
 ```
 
-### Already Voted Student Flow
+### Already Voted Voter Flow
 
 ```
-Student Login → OTP Check → View-Only Dashboard
+Voter Login → OTP Check → View-Only Dashboard
                               (No face verification needed)
 ```
 
@@ -100,13 +100,13 @@ Student Login → OTP Check → View-Only Dashboard
 ```
 App.jsx
 ├── LandingPage
-├── FacultyLogin
-├── StudentLogin
+├── ElectionCommissionerLogin
+├── VoterLogin
 ├── FaceVerification (NEW)
 │   └── FaceCapture (NEW)
-├── FacultyDashboard
+├── ElectionCommissionerDashboard
 │   └── VoterManagement (Upload photos)
-└── StudentDashboard
+└── VoterDashboard
     └── Voting Interface
 ```
 
@@ -114,14 +114,14 @@ App.jsx
 
 ```
 /api/
-├── /student
-│   ├── POST /login           - Student login with OTP
+├── /voter
+│   ├── POST /login           - Voter login with OTP
 │   └── POST /verify-otp      - Verify OTP
 ├── /face (NEW)
-│   ├── POST /upload          - Upload face encoding (Faculty)
-│   ├── POST /verify          - Verify face (Student)
-│   ├── GET  /status          - Check status (Student)
-│   └── POST /generate-encoding - Generate encoding (Faculty)
+│   ├── POST /upload          - Upload face encoding (Election Commissioner)
+│   ├── POST /verify          - Verify face (Voter)
+│   ├── GET  /status          - Check status (Voter)
+│   └── POST /generate-encoding - Generate encoding (Election Commissioner)
 ├── /election
 │   ├── POST /batch-vote      - Cast votes (Protected by face check)
 │   └── POST /vote            - Single vote (Protected by face check)
@@ -146,7 +146,7 @@ Face API (Port 5001)
 
 ```
 ┌─────────────┐
-│   Student   │
+│   Voter   │
 └──────┬──────┘
        │ 1. Opens camera
        ▼
@@ -198,7 +198,7 @@ Face API (Port 5001)
 
 ```
 ┌─────────────┐
-│   Faculty   │
+│   Election Commissioner   │
 └──────┬──────┘
        │ 1. Upload Excel with photo paths
        ▼
@@ -229,7 +229,7 @@ Face API (Port 5001)
        ▼
 ┌─────────────────┐
 │  MongoDB        │
-│  Student Model  │
+│  Voter Model  │
 │  - faceEncoding │
 │  - faceVerified │
 └─────────────────┘
@@ -239,10 +239,10 @@ Face API (Port 5001)
 
 ## Database Schema
 
-### Student Model (Updated)
+### Voter Model (Updated)
 
 ```javascript
-Student {
+Voter {
   // Existing Fields
   _id: ObjectId
   name: String

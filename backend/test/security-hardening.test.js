@@ -16,11 +16,11 @@ const { encryptFaceEncoding, decryptFaceEncoding, isEncrypted, processFaceEncodi
 
 describe('Security Hardening Tests', () => {
   let app;
-  let testFaculty;
-  let testStudent;
+  let testCommissioner;
+  let testVoter;
   let testElection;
-  let facultyToken;
-  let studentToken;
+  let commissionerToken;
+  let voterToken;
 
   beforeAll(async () => {
     // Connect to test database
@@ -42,11 +42,11 @@ describe('Security Hardening Tests', () => {
   });
 
   describe('Account Lockout Tests', () => {
-    let lockoutStudent;
+    let lockoutVoter;
 
     beforeEach(async () => {
-      lockoutStudent = await Voter.create({
-        name: 'Lockout Test Student',
+      lockoutVoter = await Voter.create({
+        name: 'Lockout Test Voter',
         email: 'lockout@example.com',
         rollNumber: 'LOCKOUT001',
         otp: await bcrypt.hash('123456', 10),
@@ -58,7 +58,7 @@ describe('Security Hardening Tests', () => {
     });
 
     afterEach(async () => {
-      await Voter.findByIdAndDelete(lockoutStudent._id);
+      await Voter.findByIdAndDelete(lockoutVoter._id);
     });
 
     it('should lock account after 5 failed attempts', async () => {
@@ -66,14 +66,14 @@ describe('Security Hardening Tests', () => {
       
       // Simulate 5 failed attempts
       for (let i = 0; i < 5; i++) {
-        await recordFailedAttempt(lockoutStudent);
+        await recordFailedAttempt(lockoutVoter);
       }
 
       // Check if locked
       const { isAccountLocked } = require('../middleware/accountLockout');
-      expect(isAccountLocked(lockoutStudent)).toBe(true);
-      expect(lockoutStudent.accountLocked).toBe(true);
-      expect(lockoutStudent.failedLoginAttempts).toBe(5);
+      expect(isAccountLocked(lockoutVoter)).toBe(true);
+      expect(lockoutVoter.accountLocked).toBe(true);
+      expect(lockoutVoter.failedLoginAttempts).toBe(5);
     });
 
     it('should not lock account before 5 attempts', async () => {
@@ -81,11 +81,11 @@ describe('Security Hardening Tests', () => {
       
       // Simulate 4 failed attempts
       for (let i = 0; i < 4; i++) {
-        await recordFailedAttempt(lockoutStudent);
+        await recordFailedAttempt(lockoutVoter);
       }
 
-      expect(isAccountLocked(lockoutStudent)).toBe(false);
-      expect(lockoutStudent.accountLocked).toBe(false);
+      expect(isAccountLocked(lockoutVoter)).toBe(false);
+      expect(lockoutVoter.accountLocked).toBe(false);
     });
 
     it('should unlock account after lockout period', async () => {
@@ -93,24 +93,24 @@ describe('Security Hardening Tests', () => {
       
       // Lock the account
       for (let i = 0; i < 5; i++) {
-        await recordFailedAttempt(lockoutStudent);
+        await recordFailedAttempt(lockoutVoter);
       }
 
-      expect(isAccountLocked(lockoutStudent)).toBe(true);
+      expect(isAccountLocked(lockoutVoter)).toBe(true);
 
       // Set lockout time to past
-      lockoutStudent.accountLockedUntil = new Date(Date.now() - (LOCKOUT_DURATION_MINUTES * 60 * 1000) - 1000);
-      await lockoutStudent.save();
+      lockoutVoter.accountLockedUntil = new Date(Date.now() - (LOCKOUT_DURATION_MINUTES * 60 * 1000) - 1000);
+      await lockoutVoter.save();
 
       // Check if unlocked
-      expect(isAccountLocked(lockoutStudent)).toBe(false);
+      expect(isAccountLocked(lockoutVoter)).toBe(false);
     });
   });
 
   describe('Token Revocation Tests', () => {
     it('should revoke a token', async () => {
       const token = jwt.sign(
-        { userId: new mongoose.Types.ObjectId(), role: 'student' },
+        { userId: new mongoose.Types.ObjectId(), role: 'voter' },
         process.env.JWT_SECRET || 'test-secret',
         { expiresIn: '1h' }
       );
@@ -127,7 +127,7 @@ describe('Security Hardening Tests', () => {
       // This test depends on Redis being unavailable
       // In production, this should fail closed
       const token = jwt.sign(
-        { userId: new mongoose.Types.ObjectId(), role: 'student' },
+        { userId: new mongoose.Types.ObjectId(), role: 'voter' },
         process.env.JWT_SECRET || 'test-secret',
         { expiresIn: '1h' }
       );
@@ -140,7 +140,7 @@ describe('Security Hardening Tests', () => {
     it('should track token for user', async () => {
       const userId = new mongoose.Types.ObjectId().toString();
       const token = jwt.sign(
-        { userId, role: 'student' },
+        { userId, role: 'voter' },
         process.env.JWT_SECRET || 'test-secret',
         { expiresIn: '1h' }
       );
@@ -215,10 +215,10 @@ describe('Security Hardening Tests', () => {
         createdBy: new mongoose.Types.ObjectId()
       });
 
-      // Create test student
+      // Create test voter
       const hashedOtp = await bcrypt.hash('123456', 10);
-      testStudent = await Voter.create({
-        name: 'Security Test Student',
+      testVoter = await Voter.create({
+        name: 'Security Test Voter',
         email: 'security@example.com',
         rollNumber: 'SEC001',
         otp: hashedOtp,
@@ -229,26 +229,26 @@ describe('Security Hardening Tests', () => {
       });
 
       // Generate token
-      studentToken = jwt.sign(
-        { userId: testStudent._id, role: 'student' },
+      voterToken = jwt.sign(
+        { userId: testVoter._id, role: 'voter' },
         process.env.JWT_SECRET || 'test-secret',
         { expiresIn: '1h' }
       );
     });
 
     afterEach(async () => {
-      await Voter.findByIdAndDelete(testStudent._id);
+      await Voter.findByIdAndDelete(testVoter._id);
       await Election.findByIdAndDelete(testElection._id);
     });
 
     it('should block requests with revoked tokens', async () => {
       // Revoke the token
-      await revokeToken(studentToken, 'test');
+      await revokeToken(voterToken, 'test');
 
       // Try to use revoked token
       const response = await request(app)
         .get('/api/face/status')
-        .set('Authorization', `Bearer ${studentToken}`);
+        .set('Authorization', `Bearer ${voterToken}`);
 
       expect(response.status).toBe(401);
       expect(response.body.tokenRevoked).toBe(true);
@@ -257,7 +257,7 @@ describe('Security Hardening Tests', () => {
     it('should allow requests with valid tokens', async () => {
       const response = await request(app)
         .get('/api/face/status')
-        .set('Authorization', `Bearer ${studentToken}`);
+        .set('Authorization', `Bearer ${voterToken}`);
 
       expect(response.status).toBe(200);
     });
@@ -361,8 +361,8 @@ describe('Security Hardening Tests', () => {
       const originalEnv = process.env.FACE_VERIFICATION_REQUIRED;
       process.env.FACE_VERIFICATION_REQUIRED = 'true';
 
-      const student = await Voter.create({
-        name: 'No Verification Student',
+      const voter = await Voter.create({
+        name: 'No Verification Voter',
         email: 'noverification@example.com',
         rollNumber: 'NOVER001',
         otp: await bcrypt.hash('123456', 10),
@@ -373,7 +373,7 @@ describe('Security Hardening Tests', () => {
       });
 
       const token = jwt.sign(
-        { userId: student._id, role: 'student' },
+        { userId: voter._id, role: 'voter' },
         process.env.JWT_SECRET || 'test-secret',
         { expiresIn: '1h' }
       );
@@ -390,7 +390,7 @@ describe('Security Hardening Tests', () => {
       // Should fail with 403
       expect([400, 403, 503]).toContain(response.status);
 
-      await Voter.findByIdAndDelete(student._id);
+      await Voter.findByIdAndDelete(voter._id);
       process.env.FACE_VERIFICATION_REQUIRED = originalEnv;
     });
 
@@ -398,8 +398,8 @@ describe('Security Hardening Tests', () => {
       const originalEnv = process.env.FACE_VERIFICATION_REQUIRED;
       process.env.FACE_VERIFICATION_REQUIRED = 'true';
 
-      const student = await Voter.create({
-        name: 'Not Verified Student',
+      const voter = await Voter.create({
+        name: 'Not Verified Voter',
         email: 'notverified@example.com',
         rollNumber: 'NOTVER001',
         otp: await bcrypt.hash('123456', 10),
@@ -410,7 +410,7 @@ describe('Security Hardening Tests', () => {
       });
 
       const token = jwt.sign(
-        { userId: student._id, role: 'student' },
+        { userId: voter._id, role: 'voter' },
         process.env.JWT_SECRET || 'test-secret',
         { expiresIn: '1h' }
       );
@@ -427,15 +427,15 @@ describe('Security Hardening Tests', () => {
       // Should fail with 403
       expect([400, 403, 503]).toContain(response.status);
 
-      await Voter.findByIdAndDelete(student._id);
+      await Voter.findByIdAndDelete(voter._id);
       process.env.FACE_VERIFICATION_REQUIRED = originalEnv;
     });
   });
 
   describe('Privilege Escalation Prevention Tests', () => {
-    it('should prevent students from accessing faculty endpoints', async () => {
-      const student = await Voter.create({
-        name: 'Privilege Test Student',
+    it('should prevent voters from accessing commissioner endpoints', async () => {
+      const voter = await Voter.create({
+        name: 'Privilege Test Voter',
         email: 'privilege@example.com',
         rollNumber: 'PRIV001',
         otp: await bcrypt.hash('123456', 10),
@@ -446,41 +446,41 @@ describe('Security Hardening Tests', () => {
         faceVerificationExpiry: new Date(Date.now() + 1800000)
       });
 
-      const studentToken = jwt.sign(
-        { userId: student._id, role: 'student' },
+      const voterToken = jwt.sign(
+        { userId: voter._id, role: 'voter' },
         process.env.JWT_SECRET || 'test-secret',
         { expiresIn: '1h' }
       );
 
-      // Try to access faculty endpoint
+      // Try to access commissioner endpoint
       const response = await request(app)
         .get('/api/commissioner/elections')
-        .set('Authorization', `Bearer ${studentToken}`);
+        .set('Authorization', `Bearer ${voterToken}`);
 
       // Should be unauthorized
       expect([401, 403, 404]).toContain(response.status);
 
-      await Voter.findByIdAndDelete(student._id);
+      await Voter.findByIdAndDelete(voter._id);
     });
 
-    it('should prevent faculty from voting', async () => {
-      const faculty = await ElectionCommissioner.create({
-        name: 'Test Faculty',
-        email: 'faculty@example.com',
+    it('should prevent commissioner from voting', async () => {
+      const commissioner = await ElectionCommissioner.create({
+        name: 'Test Election Commissioner',
+        email: 'commissioner@example.com',
         password: await bcrypt.hash('password123', 10),
-        role: 'faculty'
+        role: 'commissioner'
       });
 
-      const facultyToken = jwt.sign(
-        { userId: faculty._id, role: 'faculty' },
+      const commissionerToken = jwt.sign(
+        { userId: commissioner._id, role: 'commissioner' },
         process.env.JWT_SECRET || 'test-secret',
         { expiresIn: '1h' }
       );
 
-      // Try to vote (student endpoint)
+      // Try to vote (voter endpoint)
       const response = await request(app)
         .post('/api/elections/vote')
-        .set('Authorization', `Bearer ${facultyToken}`)
+        .set('Authorization', `Bearer ${commissionerToken}`)
         .send({
           electionId: testElection._id,
           post: 'President',
@@ -490,7 +490,7 @@ describe('Security Hardening Tests', () => {
       // Should be unauthorized or forbidden
       expect([401, 403, 404]).toContain(response.status);
 
-      await ElectionCommissioner.findByIdAndDelete(faculty._id);
+      await ElectionCommissioner.findByIdAndDelete(commissioner._id);
     });
   });
 });

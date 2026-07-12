@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const Student = require("../models/Student");
+const Voter = require("../models/Voter");
 const Election = require("../models/Election");
 const generateOtp = require("../utils/otpGenerator");
 const dotenv = require("dotenv");
@@ -17,8 +17,8 @@ const connectDB = async () => {
   }
 };
 
-// Create sample student data
-const createSampleStudents = async () => {
+// Create sample voter data
+const createSampleVoters = async () => {
   try {
     // Get the existing election
     const election = await Election.findOne();
@@ -30,8 +30,8 @@ const createSampleStudents = async () => {
     console.log(`Using election: ${election.name} (${election._id})`);
     console.log(`Allowed domain: ${election.allowedDomain}`);
 
-    // Sample student data
-    const studentsData = [
+    // Sample voter data
+    const votersData = [
       { Name: "John Doe", Email: "john@gct.ac.in", RollNo: "CS101" },
       { Name: "Jane Smith", Email: "jane@gct.ac.in", RollNo: "CS102" },
       { Name: "Bob Johnson", Email: "bob@gct.ac.in", RollNo: "CS103" },
@@ -41,8 +41,8 @@ const createSampleStudents = async () => {
 
     let savedCount = 0;
 
-    for (const studentData of studentsData) {
-      const { Name, Email, RollNo } = studentData;
+    for (const voterData of votersData) {
+      const { Name, Email, RollNo } = voterData;
 
       // Domain check
       const domain = Email.split("@")[1];
@@ -51,22 +51,22 @@ const createSampleStudents = async () => {
         continue;
       }
 
-      // Prevent duplicate student for same election
-      const exists = await Student.findOne({
+      // Prevent duplicate voter for same election
+      const exists = await Voter.findOne({
         email: Email,
         electionId: election._id
       });
       
       if (exists) {
-        console.log(`Student ${Email} already exists for this election`);
+        console.log(`Voter ${Email} already exists for this election`);
         continue;
       }
 
       // Generate OTP
       const { otp, hashedOtp } = await generateOtp();
 
-      // Create student record
-      const student = await Student.create({
+      // Create voter record
+      const voter = await Voter.create({
         name: Name,
         email: Email,
         rollNumber: RollNo,
@@ -76,13 +76,13 @@ const createSampleStudents = async () => {
         electionId: election._id
       });
 
-      console.log(`Created student: ${Name} (${Email}) with OTP: ${otp}`);
+      console.log(`Created voter: ${Name} (${Email}) with OTP: ${otp}`);
       savedCount++;
     }
 
-    console.log(`Successfully created ${savedCount} students`);
+    console.log(`Successfully created ${savedCount} voters`);
   } catch (error) {
-    console.error("Error creating sample students:", error);
+    console.error("Error creating sample voters:", error);
   } finally {
     await mongoose.connection.close();
     console.log("Database connection closed.");
@@ -92,7 +92,7 @@ const createSampleStudents = async () => {
 // Run the script
 const run = async () => {
   await connectDB();
-  await createSampleStudents();
+  await createSampleVoters();
 };
 
 run();

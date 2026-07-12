@@ -32,8 +32,8 @@
 
                     ┌──────────────┐
                     │   Browsers  │
-                    │  (Faculty/  │
-                    │   Students) │
+                    │  (Election Commissioner/  │
+                    │   Voters) │
                     └──────┬───────┘
                            │
                            │ HTTPS/WSS
@@ -141,10 +141,10 @@ frontend/
 │   │   └── CountdownTimer.jsx
 │   ├── pages/              # Page-level components
 │   │   ├── LandingPage.jsx
-│   │   ├── FacultyLogin.jsx
-│   │   ├── StudentLogin.jsx
-│   │   ├── FacultyDashboard.jsx
-│   │   ├── StudentDashboard.jsx
+│   │   ├── ElectionCommissionerLogin.jsx
+│   │   ├── VoterLogin.jsx
+│   │   ├── ElectionCommissionerDashboard.jsx
+│   │   ├── VoterDashboard.jsx
 │   │   ├── FaceVerification.jsx
 │   │   ├── ElectionDetailsPage.jsx
 │   │   └── ElectionResultsPage.jsx
@@ -170,11 +170,11 @@ App
 ├── AuthProvider (Context)
 │   ├── Router
 │   │   ├── LandingPage
-│   │   ├── FacultyLogin
-│   │   │   └── Faculty Authentication
-│   │   ├── StudentLogin
-│   │   │   └── Student Authentication
-│   │   ├── FacultyDashboard (Protected)
+│   │   ├── ElectionCommissionerLogin
+│   │   │   └── Election Commissioner Authentication
+│   │   ├── VoterLogin
+│   │   │   └── Voter Authentication
+│   │   ├── ElectionCommissionerDashboard (Protected)
 │   │   │   ├── Navbar
 │   │   │   ├── CreateElectionForm
 │   │   │   ├── ElectionList
@@ -182,7 +182,7 @@ App
 │   │   │   ├── VoterManagement
 │   │   │   ├── ElectionReports
 │   │   │   └── LiveElectionStats
-│   │   ├── StudentDashboard (Protected)
+│   │   ├── VoterDashboard (Protected)
 │   │   │   ├── Navbar
 │   │   │   ├── VotingInterface
 │   │   │   └── CountdownTimer
@@ -206,8 +206,8 @@ backend/
 │   └── passport.js        # Passport configuration
 ├── controllers/            # Business logic
 │   ├── electionController.js
-│   ├── facultyController.js
-│   ├── studentController.js
+│   ├── commissionerController.js
+│   ├── voterController.js
 │   ├── voterController.js
 │   └── faceController.js
 ├── middleware/             # Request processing
@@ -218,16 +218,16 @@ backend/
 │   ├── sanitizeMiddleware.js
 │   └── validationMiddleware.js
 ├── models/                 # Data models
-│   ├── Student.js
-│   ├── Faculty.js
+│   ├── Voter.js
+│   ├── Election Commissioner.js
 │   ├── Election.js
 │   ├── Vote.js
 │   └── AuditLog.js
 ├── routes/                 # API routes
 │   ├── authRoutes.js
 │   ├── electionRoutes.js
-│   ├── facultyRoutes.js
-│   ├── studentRoutes.js
+│   ├── commissionerRoutes.js
+│   ├── voterAuthRoutes.js
 │   ├── voterRoutes.js
 │   └── faceRoutes.js
 ├── services/               # Business services
@@ -337,12 +337,12 @@ Result (verified + confidence)
 
 ## Authentication Flow
 
-### Faculty Login Flow
+### Election Commissioner Login Flow
 ```
-Faculty (Browser)
+Election Commissioner (Browser)
     ↓ Enter credentials
 Frontend (React)
-    ↓ POST /api/faculty/login
+    ↓ POST /api/commissioner/login
 Backend (Express)
     ↓ Validate email/password
     ↓ bcrypt.compare()
@@ -353,16 +353,16 @@ Frontend
     ↓ Redirect to dashboard
 ```
 
-### Student Login Flow
+### Voter Login Flow
 ```
-Student (Browser)
+Voter (Browser)
     ↓ Enter email + referral code
 Frontend (React)
-    ↓ POST /api/student/login
+    ↓ POST /api/voter/login
 Backend (Express)
     ↓ Validate referral code
     ↓ Find election
-    ↓ Find student
+    ↓ Find voter
     ↓ Validate domain
     ↓ Check voted status
     ↓ Generate OTP
@@ -377,14 +377,14 @@ Frontend
 
 ### Face Verification Flow
 ```
-Student (Browser)
+Voter (Browser)
     ↓ Allow camera
 Frontend (React Webcam)
     ↓ Capture photo
     ↓ Base64 encode
     ↓ POST /api/face/verify
 Backend (Express)
-    ↓ Fetch student.faceEncoding
+    ↓ Fetch voter.faceEncoding
     ↓ Proxy to Python
 Python ML Service (Flask)
     ↓ Decode image
@@ -405,21 +405,21 @@ Frontend
 
 ### Vote Casting Flow
 ```
-Student (Browser)
+Voter (Browser)
     ↓ Select candidates
     ↓ Enter OTP
 Frontend (React)
     ↓ POST /api/election/batch-vote
 Backend (Express)
     ↓ authMiddleware (JWT)
-    ↓ roleMiddleware (student)
+    ↓ roleMiddleware (voter)
     ↓ timeMiddleware (window check)
     ↓ otpMiddleware (OTP validation)
     ↓ Check not voted
     ↓ Begin transaction
     ↓ Create Vote documents
     ↓ Increment candidate counts
-    ↓ Mark student voted
+    ↓ Mark voter voted
     ↓ Mark OTP used
     ↓ Commit transaction
     ↓ Send confirmation email
@@ -444,9 +444,9 @@ Backend Service
     ↓ Update election.reportGenerated
 Email Service
     ↓ Attach PDF
-    ↓ Send to faculty
+    ↓ Send to commissioner
     ↓ Update election.resultsEmailSent
-Faculty
+Election Commissioner
     ↓ Download report from dashboard
 ```
 

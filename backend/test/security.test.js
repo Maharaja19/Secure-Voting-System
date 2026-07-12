@@ -26,46 +26,46 @@ describe('Security Critical Issues', () => {
 
   describe('C1: Plain OTP Storage', () => {
     
-    test('PASSING: Student should not store plain OTP in database', async () => {
+    test('PASSING: Voter should not store plain OTP in database', async () => {
       // This test should PASS after fix - plainOtp field removed from schema
       
-      const studentData = {
-        name: 'Test Student',
+      const voterData = {
+        name: 'Test Voter',
         email: 'test@college.edu',
         rollNumber: 'TEST001',
         otp: 'hashed_otp_value',
         electionId: new mongoose.Types.ObjectId()
       };
 
-      const student = await Voter.create(studentData);
+      const voter = await Voter.create(voterData);
       
-      // Try to retrieve the student - plainOtp field should not exist
-      const retrievedStudent = await Voter.findById(student._id);
+      // Try to retrieve the voter - plainOtp field should not exist
+      const retrievedVoter = await Voter.findById(voter._id);
       
       // plainOtp should be undefined (field doesn't exist in schema)
-      expect(retrievedStudent.plainOtp).toBeUndefined();
+      expect(retrievedVoter.plainOtp).toBeUndefined();
       
       // Cleanup
-      await Voter.findByIdAndDelete(student._id);
+      await Voter.findByIdAndDelete(voter._id);
     });
 
-    test('Student should only store hashed OTP', async () => {
-      const studentData = {
-        name: 'Test Student',
+    test('Voter should only store hashed OTP', async () => {
+      const voterData = {
+        name: 'Test Voter',
         email: 'test2@college.edu',
         rollNumber: 'TEST002',
         otp: 'hashed_otp_value',
         electionId: new mongoose.Types.ObjectId()
       };
 
-      const student = await Voter.create(studentData);
-      const retrievedStudent = await Voter.findById(student._id).select('+otp');
+      const voter = await Voter.create(voterData);
+      const retrievedVoter = await Voter.findById(voter._id).select('+otp');
       
       // OTP should be hashed, not plaintext
-      expect(retrievedStudent.otp).toBeDefined();
-      expect(retrievedStudent.otp).not.toMatch(/^\d{6}$/); // Should not be 6-digit plain OTP
+      expect(retrievedVoter.otp).toBeDefined();
+      expect(retrievedVoter.otp).not.toMatch(/^\d{6}$/); // Should not be 6-digit plain OTP
       
-      await Voter.findByIdAndDelete(student._id);
+      await Voter.findByIdAndDelete(voter._id);
     });
   });
 

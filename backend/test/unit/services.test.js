@@ -31,7 +31,7 @@ describe('Services Unit Tests', () => {
         save: jest.fn().mockReturnValue(Promise.resolve({}))
       }));
 
-      await logAuditEvent('user-123', 'student', 'vote_cast', 'election-123', 'Election', {
+      await logAuditEvent('user-123', 'voter', 'vote_cast', 'election-123', 'Election', {
         headers: { 'user-agent': 'Jest' },
         session: { id: 'session-123' }
       });
@@ -83,7 +83,7 @@ describe('Services Unit Tests', () => {
 
   describe('Token Revocation Service', () => {
     test('should revoke token and check status', async () => {
-      const token = jwt.sign({ userId: 'user-123', role: 'student' }, 'secret', { expiresIn: '1h' });
+      const token = jwt.sign({ userId: 'user-123', role: 'voter' }, 'secret', { expiresIn: '1h' });
       
       const success = await tokenRevocation.revokeToken(token, 'logout');
       expect(success).toBe(true);

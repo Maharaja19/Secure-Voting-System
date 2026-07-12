@@ -8,10 +8,10 @@ const bcrypt = require('bcryptjs');
 
 describe('Face Recognition with Liveness Detection Integration Tests', () => {
     let app;
-    let testStudent;
+    let testVoter;
     let testElection;
-    let studentToken;
-    let facultyToken;
+    let voterToken;
+    let commissionerToken;
 
     beforeAll(async () => {
         // Load app first to initialize environment variables
@@ -45,10 +45,10 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             createdBy: new mongoose.Types.ObjectId()
         });
 
-        // Create test student with face encoding
+        // Create test voter with face encoding
         const hashedOtp = await bcrypt.hash('123456', 10);
-        testStudent = await Voter.create({
-            name: 'Test Student',
+        testVoter = await Voter.create({
+            name: 'Test Voter',
             email: 'test@example.com',
             rollNumber: 'TEST001',
             otp: hashedOtp,
@@ -59,14 +59,14 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         });
 
         // Generate tokens
-        studentToken = jwt.sign(
-            { userId: testStudent._id, role: 'student' },
+        voterToken = jwt.sign(
+            { userId: testVoter._id, role: 'voter' },
             process.env.JWT_SECRET || 'test-secret',
             { expiresIn: '1h' }
         );
 
-        facultyToken = jwt.sign(
-            { userId: testElection.createdBy, role: 'faculty' },
+        commissionerToken = jwt.sign(
+            { userId: testElection.createdBy, role: 'commissioner' },
             process.env.JWT_SECRET || 'test-secret',
             { expiresIn: '1h' }
         );
@@ -83,16 +83,16 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         it('should require captured image', async () => {
             const response = await request(app)
                 .post('/api/face/verify')
-                .set('Authorization', `Bearer ${studentToken}`)
+                .set('Authorization', `Bearer ${voterToken}`)
                 .send({});
 
             expect(response.status).toBe(400);
             expect(response.body.message).toContain('Captured image is required');
         });
 
-        it('should fail for student without face encoding', async () => {
-            const studentWithoutEncoding = await Voter.create({
-                name: 'No Face Student',
+        it('should fail for voter without face encoding', async () => {
+            const voterWithoutEncoding = await Voter.create({
+                name: 'No Face Voter',
                 email: 'noface@example.com',
                 rollNumber: 'NOFACE001',
                 otp: await bcrypt.hash('123456', 10),
@@ -102,7 +102,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             });
 
             const noFaceToken = jwt.sign(
-                { userId: studentWithoutEncoding._id, role: 'student' },
+                { userId: voterWithoutEncoding._id, role: 'voter' },
                 process.env.JWT_SECRET || 'test-secret',
                 { expiresIn: '1h' }
             );
@@ -117,7 +117,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             expect(response.status).toBe(400);
             expect(response.body.message).toContain('Face registration required before voting.');
 
-            await Voter.findByIdAndDelete(studentWithoutEncoding._id);
+            await Voter.findByIdAndDelete(voterWithoutEncoding._id);
         });
 
         it('should call face recognition API with liveness detection', async () => {
@@ -125,7 +125,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             // For now, we test that the endpoint exists and validates input
             const response = await request(app)
                 .post('/api/face/verify')
-                .set('Authorization', `Bearer ${studentToken}`)
+                .set('Authorization', `Bearer ${voterToken}`)
                 .send({
                     capturedImage: 'data:image/jpeg;base64,/9j/4AAQSkZJRg...',
                     requireLiveness: true
@@ -140,7 +140,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         it('should require at least 5 frames', async () => {
             const response = await request(app)
                 .post('/api/face/verify-with-liveness')
-                .set('Authorization', `Bearer ${studentToken}`)
+                .set('Authorization', `Bearer ${voterToken}`)
                 .send({
                     capturedFrames: ['frame1', 'frame2'] // Only 2 frames
                 });
@@ -152,7 +152,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         it('should fail without captured frames array', async () => {
             const response = await request(app)
                 .post('/api/face/verify-with-liveness')
-                .set('Authorization', `Bearer ${studentToken}`)
+                .set('Authorization', `Bearer ${voterToken}`)
                 .send({});
 
             expect(response.status).toBe(400);
@@ -164,7 +164,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             
             const response = await request(app)
                 .post('/api/face/verify-with-liveness')
-                .set('Authorization', `Bearer ${studentToken}`)
+                .set('Authorization', `Bearer ${voterToken}`)
                 .send({
                     capturedFrames: frames
                 });
@@ -178,7 +178,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         it('should return face encoding status', async () => {
             const response = await request(app)
                 .get('/api/face/status')
-                .set('Authorization', `Bearer ${studentToken}`);
+                .set('Authorization', `Bearer ${voterToken}`);
 
             expect(response.status).toBe(200);
             expect(response.body).toHaveProperty('hasFaceEncoding');
@@ -188,7 +188,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         it('should indicate verification required when not verified', async () => {
             const response = await request(app)
                 .get('/api/face/status')
-                .set('Authorization', `Bearer ${studentToken}`);
+                .set('Authorization', `Bearer ${voterToken}`);
 
             expect(response.status).toBe(200);
             expect(response.body).toHaveProperty('requiresVerification');
@@ -196,43 +196,43 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         });
 
         it('should return active status when verified', async () => {
-            // Mark student as verified
-            testStudent.faceVerified = true;
-            testStudent.faceVerificationExpiry = new Date(Date.now() + 1800000);
-            await testStudent.save();
+            // Mark voter as verified
+            testVoter.faceVerified = true;
+            testVoter.faceVerificationExpiry = new Date(Date.now() + 1800000);
+            await testVoter.save();
 
             const response = await request(app)
                 .get('/api/face/status')
-                .set('Authorization', `Bearer ${studentToken}`);
+                .set('Authorization', `Bearer ${voterToken}`);
 
             expect(response.status).toBe(200);
             expect(response.body.faceVerified).toBe(true);
             expect(response.body.sessionValid).toBe(true);
 
             // Reset
-            testStudent.faceVerified = false;
-            testStudent.faceVerificationExpiry = null;
-            await testStudent.save();
+            testVoter.faceVerified = false;
+            testVoter.faceVerificationExpiry = null;
+            await testVoter.save();
         });
 
         it('should detect expired verification session', async () => {
             // Set expired verification
-            testStudent.faceVerified = true;
-            testStudent.faceVerificationExpiry = new Date(Date.now() - 1000);
-            await testStudent.save();
+            testVoter.faceVerified = true;
+            testVoter.faceVerificationExpiry = new Date(Date.now() - 1000);
+            await testVoter.save();
 
             const response = await request(app)
                 .get('/api/face/status')
-                .set('Authorization', `Bearer ${studentToken}`);
+                .set('Authorization', `Bearer ${voterToken}`);
 
             expect(response.status).toBe(200);
             expect(response.body.sessionExpired).toBe(true);
             expect(response.body.requiresVerification).toBe(true);
 
             // Reset
-            testStudent.faceVerified = false;
-            testStudent.faceVerificationExpiry = null;
-            await testStudent.save();
+            testVoter.faceVerified = false;
+            testVoter.faceVerificationExpiry = null;
+            await testVoter.save();
         });
     });
 
@@ -242,9 +242,9 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             const originalEnv = process.env.FACE_VERIFICATION_REQUIRED;
             process.env.FACE_VERIFICATION_REQUIRED = 'true';
 
-            // Create student without face encoding
-            const studentNoEncoding = await Voter.create({
-                name: 'No Encoding Student',
+            // Create voter without face encoding
+            const voterNoEncoding = await Voter.create({
+                name: 'No Encoding Voter',
                 email: 'noencoding@example.com',
                 rollNumber: 'NOENC001',
                 otp: await bcrypt.hash('123456', 10),
@@ -255,7 +255,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             });
 
             const noEncodingToken = jwt.sign(
-                { userId: studentNoEncoding._id, role: 'student' },
+                { userId: voterNoEncoding._id, role: 'voter' },
                 process.env.JWT_SECRET || 'test-secret',
                 { expiresIn: '1h' }
             );
@@ -275,7 +275,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             expect(response.body.message).toContain('Face verification is mandatory');
 
             // Cleanup
-            await Voter.findByIdAndDelete(studentNoEncoding._id);
+            await Voter.findByIdAndDelete(voterNoEncoding._id);
             process.env.FACE_VERIFICATION_REQUIRED = originalEnv;
         });
 
@@ -284,9 +284,9 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             const originalEnv = process.env.FACE_VERIFICATION_REQUIRED;
             process.env.FACE_VERIFICATION_REQUIRED = 'true';
 
-            // Create student with face encoding but not verified
-            const studentNotVerified = await Voter.create({
-                name: 'Not Verified Student',
+            // Create voter with face encoding but not verified
+            const voterNotVerified = await Voter.create({
+                name: 'Not Verified Voter',
                 email: 'notverified@example.com',
                 rollNumber: 'NOTVER001',
                 otp: await bcrypt.hash('123456', 10),
@@ -297,7 +297,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             });
 
             const notVerifiedToken = jwt.sign(
-                { userId: studentNotVerified._id, role: 'student' },
+                { userId: voterNotVerified._id, role: 'voter' },
                 process.env.JWT_SECRET || 'test-secret',
                 { expiresIn: '1h' }
             );
@@ -317,7 +317,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             expect(response.body.message).toContain('Face verification required');
 
             // Cleanup
-            await Voter.findByIdAndDelete(studentNotVerified._id);
+            await Voter.findByIdAndDelete(voterNotVerified._id);
             process.env.FACE_VERIFICATION_REQUIRED = originalEnv;
         });
 
@@ -326,9 +326,9 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             const originalEnv = process.env.FACE_VERIFICATION_REQUIRED;
             process.env.FACE_VERIFICATION_REQUIRED = 'true';
 
-            // Create student with valid face verification
-            const verifiedStudent = await Voter.create({
-                name: 'Verified Student',
+            // Create voter with valid face verification
+            const verifiedVoter = await Voter.create({
+                name: 'Verified Voter',
                 email: 'verified@example.com',
                 rollNumber: 'VERIFIED001',
                 otp: await bcrypt.hash('123456', 10),
@@ -340,7 +340,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             });
 
             const verifiedToken = jwt.sign(
-                { userId: verifiedStudent._id, role: 'student' },
+                { userId: verifiedVoter._id, role: 'voter' },
                 process.env.JWT_SECRET || 'test-secret',
                 { expiresIn: '1h' }
             );
@@ -359,16 +359,16 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             expect(response.status).not.toBe(403);
 
             // Cleanup
-            await Voter.findByIdAndDelete(verifiedStudent._id);
+            await Voter.findByIdAndDelete(verifiedVoter._id);
             process.env.FACE_VERIFICATION_REQUIRED = originalEnv;
         });
     });
 
     describe('POST /api/face/upload - Upload Face Encoding', () => {
-        it('should require student ID and image', async () => {
+        it('should require voter ID and image', async () => {
             const response = await request(app)
                 .post('/api/face/upload')
-                .set('Authorization', `Bearer ${facultyToken}`)
+                .set('Authorization', `Bearer ${commissionerToken}`)
                 .send({});
 
             expect(response.status).toBe(400);
@@ -378,9 +378,9 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         it('should validate face encoding format', async () => {
             const response = await request(app)
                 .post('/api/face/upload')
-                .set('Authorization', `Bearer ${facultyToken}`)
+                .set('Authorization', `Bearer ${commissionerToken}`)
                 .send({
-                    studentId: testStudent._id,
+                    voterId: testVoter._id,
                     faceEncoding: [1, 2, 3] // Invalid length
                 });
 
@@ -393,7 +393,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         it('should require image', async () => {
             const response = await request(app)
                 .post('/api/face/generate-encoding')
-                .set('Authorization', `Bearer ${studentToken}`)
+                .set('Authorization', `Bearer ${voterToken}`)
                 .send({});
 
             expect(response.status).toBe(400);
@@ -401,21 +401,21 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         });
     });
 
-    describe('POST /api/face/enroll - Student Face Self-Enrollment', () => {
+    describe('POST /api/face/enroll - Voter Face Self-Enrollment', () => {
         it('should require captured image', async () => {
             const response = await request(app)
                 .post('/api/face/enroll')
-                .set('Authorization', `Bearer ${studentToken}`)
+                .set('Authorization', `Bearer ${voterToken}`)
                 .send({});
 
             expect(response.status).toBe(400);
             expect(response.body.message).toContain('Captured image is required');
         });
 
-        it('should fail if student already has a registered face', async () => {
-            // Create a student who already has a registered face
-            const registeredStudent = await Voter.create({
-                name: 'Registered Student',
+        it('should fail if voter already has a registered face', async () => {
+            // Create a voter who already has a registered face
+            const registeredVoter = await Voter.create({
+                name: 'Registered Voter',
                 email: 'registered@example.com',
                 rollNumber: 'REG001',
                 otp: await bcrypt.hash('123456', 10),
@@ -425,7 +425,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             });
 
             const regToken = jwt.sign(
-                { userId: registeredStudent._id, role: 'student' },
+                { userId: registeredVoter._id, role: 'voter' },
                 process.env.JWT_SECRET || 'test-secret',
                 { expiresIn: '1h' }
             );
@@ -440,7 +440,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
             expect(response.status).toBe(400);
             expect(response.body.message).toContain('already been registered');
 
-            await Voter.findByIdAndDelete(registeredStudent._id);
+            await Voter.findByIdAndDelete(registeredVoter._id);
         });
     });
 });

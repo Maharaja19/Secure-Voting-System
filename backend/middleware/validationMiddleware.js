@@ -1,7 +1,7 @@
 const { body, validationResult } = require('express-validator');
 
-// Validation rules for faculty login
-const validateFacultyLogin = [
+// Validation rules for commissioner login
+const validateCommissionerLogin = [
     body('email')
         .isEmail()
         .normalizeEmail()
@@ -11,10 +11,10 @@ const validateFacultyLogin = [
         .withMessage('Password must be at least 6 characters long')
 ];
 
-// Faculty registration validation removed - using Google OAuth only
+// Commissioner registration validation removed - using Google OAuth only
 
-// Validation rules for student login
-const validateStudentLogin = [
+// Validation rules for voter login
+const validateVoterLogin = [
     body('email')
         .isEmail()
         .normalizeEmail()
@@ -81,8 +81,8 @@ const handleValidationErrors = (req, res, next) => {
 };
 
 module.exports = {
-    validateFacultyLogin,
-    validateStudentLogin,
+    validateCommissionerLogin,
+    validateVoterLogin,
     validateElectionCreation,
     validateVote,
     validateExcelUpload,

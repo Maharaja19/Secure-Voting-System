@@ -63,7 +63,7 @@ const EnhancedElectionResults = ({ electionId }) => {
     const fetchResults = useCallback(async () => {
         try {
             let resultsResponse;
-            if (role === 'faculty') {
+            if (role === 'commissioner') {
                 resultsResponse = await api.get(`/election/${electionId}/detailed-analytics`);
             } else {
                 resultsResponse = await api.get(`/election/${electionId}/results`);
@@ -102,8 +102,8 @@ const EnhancedElectionResults = ({ electionId }) => {
                 if (newStatus === 'RESULT_PUBLISHED' && electionStatus !== 'PUBLISHED') {
                     fetchResults();
                 }
-                // Refresh faculty analytics if already published
-                if (newStatus === 'RESULT_PUBLISHED' && electionStatus === 'PUBLISHED' && role === 'faculty') {
+                // Refresh commissioner analytics if already published
+                if (newStatus === 'RESULT_PUBLISHED' && electionStatus === 'PUBLISHED' && role === 'commissioner') {
                     fetchResults();
                 }
             },
@@ -119,9 +119,9 @@ const EnhancedElectionResults = ({ electionId }) => {
         else if (rtStatus === 'RESULT_PUBLISHED') { fetchResults(); }
     }, [rtStatus, electionDetails, electionStatus, fetchResults]);
 
-    // Phase 7: For already-PUBLISHED state, poll faculty analytics every 30s
+    // Phase 7: For already-PUBLISHED state, poll commissioner analytics every 30s
     useEffect(() => {
-        if (electionStatus !== 'PUBLISHED' || role !== 'faculty') return;
+        if (electionStatus !== 'PUBLISHED' || role !== 'commissioner') return;
         const interval = setInterval(fetchResults, 30000);
         return () => clearInterval(interval);
     }, [electionStatus, role, fetchResults]);
@@ -409,7 +409,7 @@ const EnhancedElectionResults = ({ electionId }) => {
                     </p>
                 </div>
 
-                {/* Voter Statistics for Faculty */}
+                {/* Voter Statistics for Election Commissioner */}
                 {voterStats && (
                     <div style={{
                         marginBottom: '2rem',

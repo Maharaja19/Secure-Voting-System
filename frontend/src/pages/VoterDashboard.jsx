@@ -353,7 +353,7 @@ const VoterDashboard = () => {
     // ── Main render ───────────────────────────────────────────────────────────
     return (
         <div className={styles.dashboard}>
-            <Navbar role="student" />
+            <Navbar role="voter" />
 
             <motion.div
                 initial="hidden"
@@ -452,7 +452,7 @@ const VoterDashboard = () => {
                         {/* Election Timeline */}
                         <motion.div variants={itemVariants}>
                             <ElectionTimeline 
-                                role="student"
+                                role="voter"
                                 currentStatus={serverStatus}
                                 startTime={election.startTime}
                                 endTime={election.endTime}

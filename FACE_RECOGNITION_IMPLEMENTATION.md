@@ -17,7 +17,7 @@ The Face Recognition verification system has been successfully integrated into t
    - Processing time optimization (~200ms response)
 
 ### 2. **Backend Integration** (Node.js)
-   - Updated Student model with face verification fields
+   - Updated Voter model with face verification fields
    - Face controller with verification logic
    - Face routes with proper authentication
    - Protected voting endpoints with face verification checks
@@ -30,7 +30,7 @@ The Face Recognition verification system has been successfully integrated into t
    - Real-time camera access and preview
    - Face positioning guide overlay
    - Success/error state management
-   - Routing integration for student flow
+   - Routing integration for voter flow
 
 ### 4. **Configuration & Documentation**
    - Environment variables configured
@@ -51,7 +51,7 @@ backend/
 ├── routes/
 │   └── faceRoutes.js              # Face API routes
 ├── models/
-│   └── Student.js                 # Updated with face fields
+│   └── Voter.js                 # Updated with face fields
 ├── server.js                      # Registered face routes
 └── .env                           # Added face config
 ```
@@ -129,7 +129,7 @@ npm start
 ## New Authentication Flow
 
 ```
-Student Login
+Voter Login
      ↓
 OTP Verification
      ↓
@@ -166,7 +166,7 @@ Allow Vote
 ### Flexibility
 - Can be disabled via environment variable
 - Works alongside existing OTP system
-- View-only mode for already-voted students
+- View-only mode for already-voted voters
 - Configurable session expiry
 
 ---
@@ -177,10 +177,10 @@ Allow Vote
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
-| POST | `/api/face/upload` | Upload face encoding | Faculty |
-| POST | `/api/face/verify` | Verify student face | Student |
-| GET | `/api/face/status` | Check verification status | Student |
-| POST | `/api/face/generate-encoding` | Generate encoding from image | Faculty |
+| POST | `/api/face/upload` | Upload face encoding | Election Commissioner |
+| POST | `/api/face/verify` | Verify voter face | Voter |
+| GET | `/api/face/status` | Check verification status | Voter |
+| POST | `/api/face/generate-encoding` | Generate encoding from image | Election Commissioner |
 
 ### Python Service Routes
 
@@ -194,7 +194,7 @@ Allow Vote
 
 ## Database Schema Updates
 
-### Student Model - New Fields
+### Voter Model - New Fields
 
 ```javascript
 {
@@ -242,13 +242,13 @@ SIMILARITY_THRESHOLD = 0.6  # Adjust for stricter/looser matching
 
 ## Testing Checklist
 
-### Faculty Testing
-- [ ] Upload student photos
+### Election Commissioner Testing
+- [ ] Upload voter photos
 - [ ] Generate face encodings
-- [ ] View student verification status
+- [ ] View voter verification status
 - [ ] Manage voters with face verification
 
-### Student Testing
+### Voter Testing
 - [ ] Login with email and referral code
 - [ ] Complete OTP verification
 - [ ] Access face verification page
@@ -265,7 +265,7 @@ SIMILARITY_THRESHOLD = 0.6  # Adjust for stricter/looser matching
 - [ ] Camera access denied
 - [ ] Network timeout
 - [ ] Session expiry during voting
-- [ ] Already voted student accessing dashboard
+- [ ] Already voted voter accessing dashboard
 
 ---
 
@@ -361,13 +361,13 @@ SIMILARITY_THRESHOLD = 0.6  # Adjust for stricter/looser matching
 - Voting APIs protected with face check
 - Premium UI/UX maintained
 - Face verification optional/configurable
-- Already-voted students get view-only access
+- Already-voted voters get view-only access
 - Python service runs independently
 - Complete documentation provided
 
 ---
 
-## What Students Experience
+## What Voters Experience
 
 ### Before (OTP Only)
 ```
@@ -379,7 +379,7 @@ Login → OTP → Vote
 Login → OTP → Face Verification → Vote
 ```
 
-### Already Voted Students
+### Already Voted Voters
 ```
 Login → View-Only Dashboard (No face verification needed)
 ```
@@ -392,7 +392,7 @@ Login → View-Only Dashboard (No face verification needed)
 - [ ] Install all dependencies
 - [ ] Configure environment variables
 - [ ] Test locally with all three services
-- [ ] Upload student photos
+- [ ] Upload voter photos
 - [ ] Test complete voting flow
 
 ### Production Deployment

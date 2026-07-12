@@ -25,8 +25,8 @@ const ElectionCommissionerSchema = new mongoose.Schema({
     },
     role: {
         type: String,
-        enum: ["faculty"],
-        default: "faculty"
+        enum: ["commissioner"],
+        default: "commissioner"
     },
     authMethod: {
         type: String,
@@ -82,4 +82,4 @@ ElectionCommissionerSchema.methods.comparePassword = async function (candidatePa
     return bcrypt.compare(candidatePassword, this.password);
 };
 
-module.exports = mongoose.model("ElectionCommissioner", ElectionCommissionerSchema, "faculties");
+module.exports = mongoose.model("ElectionCommissioner", ElectionCommissionerSchema, "commissioners");

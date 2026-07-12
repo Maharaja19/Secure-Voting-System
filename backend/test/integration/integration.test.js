@@ -12,11 +12,11 @@ jest.setTimeout(30000);
 
 describe('API Integration Tests', () => {
   let app;
-  let testFaculty;
-  let testStudent;
+  let testCommissioner;
+  let testVoter;
   let testElection;
-  let facultyToken;
-  let studentToken;
+  let commissionerToken;
+  let voterToken;
 
   beforeAll(async () => {
     // Load app first
@@ -32,18 +32,18 @@ describe('API Integration Tests', () => {
     await ElectionCommissioner.deleteMany({});
     await Election.deleteMany({});
 
-    // Create test faculty
-    const hashedFacultyPassword = await bcrypt.hash('facultyPass123', 10);
-    testFaculty = await ElectionCommissioner.create({
-      name: 'Faculty Member',
-      email: 'faculty@college.edu',
-      password: hashedFacultyPassword,
-      role: 'faculty',
+    // Create test commissioner
+    const hashedCommissionerPassword = await bcrypt.hash('commissionerPass123', 10);
+    testCommissioner = await ElectionCommissioner.create({
+      name: 'Election Commissioner Member',
+      email: 'commissioner@college.edu',
+      password: hashedCommissionerPassword,
+      role: 'commissioner',
       authMethod: 'local'
     });
 
-    facultyToken = jwt.sign(
-      { userId: testFaculty._id, role: 'faculty' },
+    commissionerToken = jwt.sign(
+      { userId: testCommissioner._id, role: 'commissioner' },
       process.env.JWT_SECRET || 'test-secret',
       { expiresIn: '1h' }
     );
@@ -60,16 +60,16 @@ describe('API Integration Tests', () => {
     test('GET /api/auth/me - should get logged in user details', async () => {
       const response = await request(app)
         .get('/api/auth/me')
-        .set('Authorization', `Bearer ${facultyToken}`);
+        .set('Authorization', `Bearer ${commissionerToken}`);
 
       expect(response.status).toBe(200);
-      expect(response.body.userId).toBe(testFaculty._id.toString());
+      expect(response.body.userId).toBe(testCommissioner._id.toString());
     });
 
     test('POST /api/auth/logout - should log out successfully', async () => {
       const response = await request(app)
         .post('/api/auth/logout')
-        .set('Authorization', `Bearer ${facultyToken}`);
+        .set('Authorization', `Bearer ${commissionerToken}`);
 
       expect(response.status).toBe(200);
       expect(response.body.success).toBe(true);
@@ -80,7 +80,7 @@ describe('API Integration Tests', () => {
     test('POST /api/election/create - should create a new election', async () => {
       const electionData = {
         name: 'Presidential Election 2026',
-        description: 'Vote for student council president',
+        description: 'Vote for voter council president',
         startTime: new Date().toISOString(),
         endTime: new Date(Date.now() + 3600000).toISOString(), // 1 hour from now
         resultTime: new Date(Date.now() + 7200000).toISOString(), // 2 hours from now
@@ -95,7 +95,7 @@ describe('API Integration Tests', () => {
 
       const response = await request(app)
         .post('/api/election/create')
-        .set('Authorization', `Bearer ${facultyToken}`)
+        .set('Authorization', `Bearer ${commissionerToken}`)
         .send(electionData);
 
       if (response.status !== 201) {
@@ -108,11 +108,11 @@ describe('API Integration Tests', () => {
       testElection = response.body.election;
     });
 
-    test('GET /api/voters/:electionId - should deny voter listing to students', async () => {
-      // Create student token
-      testStudent = await Voter.create({
-        name: 'Voter Student',
-        email: 'student@college.edu',
+    test('GET /api/voters/:electionId - should deny voter listing to voters', async () => {
+      // Create voter token
+      testVoter = await Voter.create({
+        name: 'Voter Voter',
+        email: 'voter@college.edu',
         rollNumber: 'ROLL001',
         otp: await bcrypt.hash('123456', 10),
         otpExpiry: new Date(Date.now() + 600000),
@@ -120,15 +120,15 @@ describe('API Integration Tests', () => {
         faceVerified: true
       });
 
-      studentToken = jwt.sign(
-        { userId: testStudent._id, role: 'student' },
+      voterToken = jwt.sign(
+        { userId: testVoter._id, role: 'voter' },
         process.env.JWT_SECRET || 'test-secret',
         { expiresIn: '1h' }
       );
 
       const response = await request(app)
         .get(`/api/voters/${testElection._id}`)
-        .set('Authorization', `Bearer ${studentToken}`);
+        .set('Authorization', `Bearer ${voterToken}`);
 
       expect(response.status).toBe(403); // Forbidden
     });
@@ -138,7 +138,7 @@ describe('API Integration Tests', () => {
     test('POST /api/election/vote - should prevent voting with invalid OTP', async () => {
       const response = await request(app)
         .post('/api/election/vote')
-        .set('Authorization', `Bearer ${studentToken}`)
+        .set('Authorization', `Bearer ${voterToken}`)
         .send({
           electionId: testElection._id,
           post: 'President',
@@ -152,7 +152,7 @@ describe('API Integration Tests', () => {
     test('POST /api/election/verify-otp - should successfully verify a correct OTP', async () => {
       const response = await request(app)
         .post('/api/election/verify-otp')
-        .set('Authorization', `Bearer ${studentToken}`)
+        .set('Authorization', `Bearer ${voterToken}`)
         .send({
           electionId: testElection._id,
           otp: '123456'
@@ -165,7 +165,7 @@ describe('API Integration Tests', () => {
     test('POST /api/election/verify-otp - should fail for incorrect OTP', async () => {
       const response = await request(app)
         .post('/api/election/verify-otp')
-        .set('Authorization', `Bearer ${studentToken}`)
+        .set('Authorization', `Bearer ${voterToken}`)
         .send({
           electionId: testElection._id,
           otp: '999999'
@@ -174,22 +174,22 @@ describe('API Integration Tests', () => {
       expect(response.status).toBe(412);
     });
 
-    test('GET /api/voter/profile - should return student details including face fields', async () => {
+    test('GET /api/voter/profile - should return voter details including face fields', async () => {
       const response = await request(app)
         .get('/api/voter/profile')
-        .set('Authorization', `Bearer ${studentToken}`);
+        .set('Authorization', `Bearer ${voterToken}`);
 
       expect(response.status).toBe(200);
-      expect(response.body.studentId).toBe(testStudent._id.toString());
+      expect(response.body.voterId).toBe(testVoter._id.toString());
       expect(response.body.faceRegistered).toBe(false);
     });
   });
 
   describe('Report APIs', () => {
-    test('GET /api/election/:electionId/report - should block student from report access', async () => {
+    test('GET /api/election/:electionId/report - should block voter from report access', async () => {
       const response = await request(app)
         .get(`/api/election/${testElection._id}/report`)
-        .set('Authorization', `Bearer ${studentToken}`);
+        .set('Authorization', `Bearer ${voterToken}`);
 
       expect(response.status).toBe(403);
     });

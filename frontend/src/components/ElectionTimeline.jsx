@@ -2,7 +2,7 @@ import React from 'react';
 import { formatISTDateTime } from '../utils/timeUtilsFrontend';
 import { Check, Clock, Play, Lock, Award } from 'lucide-react';
 
-const ElectionTimeline = ({ role = 'student', currentStatus, startTime, endTime, resultTime }) => {
+const ElectionTimeline = ({ role = 'voter', currentStatus, startTime, endTime, resultTime }) => {
     // Normalize status names for backward compatibility
     const status = (currentStatus || 'UPCOMING').toUpperCase();
     
@@ -11,7 +11,7 @@ const ElectionTimeline = ({ role = 'student', currentStatus, startTime, endTime,
     if (status === 'ENDED') normalizedStatus = 'COMPLETED';
 
     // Steps configuration
-    const facultySteps = [
+    const commissionerSteps = [
         { key: 'CREATED', label: 'Created', icon: Check, description: 'Election configured' },
         { key: 'UPCOMING', label: 'Upcoming', icon: Clock, description: `Starts: ${formatISTDateTime(startTime)}` },
         { key: 'ACTIVE', label: 'Active', icon: Play, description: `Voting closes: ${formatISTDateTime(endTime)}` },
@@ -19,27 +19,27 @@ const ElectionTimeline = ({ role = 'student', currentStatus, startTime, endTime,
         { key: 'RESULT_PUBLISHED', label: 'Results Published', icon: Award, description: 'Final tallies released' }
     ];
 
-    const studentSteps = [
+    const voterSteps = [
         { key: 'UPCOMING', label: 'Upcoming', icon: Clock, description: `Starts: ${formatISTDateTime(startTime)}` },
         { key: 'ACTIVE', label: 'Active', icon: Play, description: `Voting closes: ${formatISTDateTime(endTime)}` },
         { key: 'COMPLETED', label: 'Completed', icon: Lock, description: `Results release: ${formatISTDateTime(resultTime)}` },
         { key: 'RESULT_PUBLISHED', label: 'Results Published', icon: Award, description: 'Final results out' }
     ];
 
-    const steps = role === 'faculty' ? facultySteps : studentSteps;
+    const steps = role === 'commissioner' ? commissionerSteps : voterSteps;
 
     // Determine current step index
     let currentStepIndex = 0;
-    if (normalizedStatus === 'UPCOMING') currentStepIndex = role === 'faculty' ? 1 : 0;
-    else if (normalizedStatus === 'ACTIVE') currentStepIndex = role === 'faculty' ? 2 : 1;
-    else if (normalizedStatus === 'COMPLETED') currentStepIndex = role === 'faculty' ? 3 : 2;
-    else if (normalizedStatus === 'RESULT_PUBLISHED') currentStepIndex = role === 'faculty' ? 4 : 3;
+    if (normalizedStatus === 'UPCOMING') currentStepIndex = role === 'commissioner' ? 1 : 0;
+    else if (normalizedStatus === 'ACTIVE') currentStepIndex = role === 'commissioner' ? 2 : 1;
+    else if (normalizedStatus === 'COMPLETED') currentStepIndex = role === 'commissioner' ? 3 : 2;
+    else if (normalizedStatus === 'RESULT_PUBLISHED') currentStepIndex = role === 'commissioner' ? 4 : 3;
 
     return (
         <div style={containerStyle}>
             <div style={timelineWrapperStyle}>
                 {steps.map((step, index) => {
-                    const isCompleted = index < currentStepIndex || (role === 'faculty' && index === 0);
+                    const isCompleted = index < currentStepIndex || (role === 'commissioner' && index === 0);
                     const isActive = index === currentStepIndex;
                     const isFuture = index > currentStepIndex;
 

@@ -7,7 +7,7 @@ The system is currently a monolithic application built with the MERN stack. Whil
 
 ### 1. Authentication Service
 **Responsibilities:**
-- User registration and login (faculty/student)
+- User registration and login (commissioner/voter)
 - JWT token generation and validation
 - OTP generation and validation
 - Password management
@@ -20,7 +20,7 @@ The system is currently a monolithic application built with the MERN stack. Whil
 - GET /auth/validate-token
 
 **Data Stores:**
-- User accounts (Faculty/Student)
+- User accounts (Election Commissioner/Voter)
 - Session management
 - OTP records
 

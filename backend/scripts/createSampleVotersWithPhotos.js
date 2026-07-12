@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const Student = require("../models/Student");
+const Voter = require("../models/Voter");
 const Election = require("../models/Election");
 const generateOtp = require("../utils/otpGenerator");
 const dotenv = require("dotenv");
@@ -19,8 +19,8 @@ const connectDB = async () => {
   }
 };
 
-// Create sample student data with photos
-const createSampleStudentsWithPhotos = async () => {
+// Create sample voter data with photos
+const createSampleVotersWithPhotos = async () => {
   try {
     // Get the existing election
     const election = await Election.findOne();
@@ -32,8 +32,8 @@ const createSampleStudentsWithPhotos = async () => {
     console.log(`Using election: ${election.name} (${election._id})`);
     console.log(`Allowed domain: ${election.allowedDomain}`);
 
-    // Sample student data with photo filenames
-    const studentsData = [
+    // Sample voter data with photo filenames
+    const votersData = [
       { 
         Name: "Rajesh Kumar", 
         Email: "rajesh@gct.ac.in", 
@@ -72,8 +72,8 @@ const createSampleStudentsWithPhotos = async () => {
 
     let savedCount = 0;
 
-    for (const studentData of studentsData) {
-      const { Name, Email, RollNo, Phone, Image } = studentData;
+    for (const voterData of votersData) {
+      const { Name, Email, RollNo, Phone, Image } = voterData;
 
       // Domain check
       const domain = Email.split("@")[1];
@@ -82,27 +82,27 @@ const createSampleStudentsWithPhotos = async () => {
         continue;
       }
 
-      // Prevent duplicate student for same election
-      const exists = await Student.findOne({
+      // Prevent duplicate voter for same election
+      const exists = await Voter.findOne({
         email: Email,
         electionId: election._id
       });
       
       if (exists) {
-        console.log(`Student ${Email} already exists for this election`);
+        console.log(`Voter ${Email} already exists for this election`);
         continue;
       }
 
       // Generate OTP
       const { otp, hashedOtp } = await generateOtp();
 
-      // Create student record with photo information
-      const student = await Student.create({
+      // Create voter record with photo information
+      const voter = await Voter.create({
         name: Name,
         email: Email,
         rollNumber: RollNo,
         phone: Phone || null,
-        photoUrl: Image ? `uploads/student-photos/${election._id}/${Image}` : null,
+        photoUrl: Image ? `uploads/voter-photos/${election._id}/${Image}` : null,
         photoUploaded: !!Image,
         otp: hashedOtp,
         otpUsed: false,
@@ -110,28 +110,28 @@ const createSampleStudentsWithPhotos = async () => {
         electionId: election._id
       });
 
-      console.log(`✓ Created student: ${Name} (${Email})${Image ? ` with photo: ${Image}` : ''}`);
+      console.log(`✓ Created voter: ${Name} (${Email})${Image ? ` with photo: ${Image}` : ''}`);
       savedCount++;
     }
 
-    console.log(`\n✅ Successfully created ${savedCount} students`);
+    console.log(`\n✅ Successfully created ${savedCount} voters`);
     
     // Create photo upload directory
-    const photoDir = path.join(__dirname, '..', 'uploads', 'student-photos', election._id.toString());
+    const photoDir = path.join(__dirname, '..', 'uploads', 'voter-photos', election._id.toString());
     if (!fs.existsSync(photoDir)) {
       fs.mkdirSync(photoDir, { recursive: true });
       console.log(`📁 Created photo directory: ${photoDir}`);
-      console.log(`📝 Place student photos in this directory with matching filenames`);
+      console.log(`📝 Place voter photos in this directory with matching filenames`);
     }
 
     console.log("\n📋 Next Steps:");
-    console.log("1. Upload actual student photos to the directory shown above");
+    console.log("1. Upload actual voter photos to the directory shown above");
     console.log("2. Ensure photo filenames match the Image column in your Excel file");
     console.log("3. Photos should be JPG or PNG format, max 5MB each");
     console.log("4. Use recent, clear photos with good lighting\n");
 
   } catch (error) {
-    console.error("Error creating sample students:", error);
+    console.error("Error creating sample voters:", error);
   } finally {
     await mongoose.connection.close();
     console.log("Database connection closed.");
@@ -141,7 +141,7 @@ const createSampleStudentsWithPhotos = async () => {
 // Run the script
 const run = async () => {
   await connectDB();
-  await createSampleStudentsWithPhotos();
+  await createSampleVotersWithPhotos();
 };
 
 run();

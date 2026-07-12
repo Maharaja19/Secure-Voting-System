@@ -41,11 +41,11 @@ The Voting System is a **full-stack election management platform** consisting of
 
 ### FEATURE CATEGORY A: AUTHENTICATION & AUTHORIZATION
 
-#### A1: Faculty Email/Password Registration
+#### A1: Election Commissioner Email/Password Registration
 | Property | Value |
 |----------|-------|
-| **Feature Name** | Faculty Email/Password Registration |
-| **Purpose** | Allow faculty to create local accounts |
+| **Feature Name** | Election Commissioner Email/Password Registration |
+| **Purpose** | Allow commissioner to create local accounts |
 | **Status** | ✅ IMPLEMENTED (Not explicitly shown in code) |
 | **Frontend Pages** | ElectionCommissionerLogin.jsx |
 | **Backend APIs** | POST /api/commissioners/register |
@@ -63,11 +63,11 @@ The Voting System is a **full-stack election management platform** consisting of
 
 ---
 
-#### A2: Faculty Email/Password Login
+#### A2: Election Commissioner Email/Password Login
 | Property | Value |
 |----------|-------|
-| **Feature Name** | Faculty Email/Password Login |
-| **Purpose** | Authenticate faculty with email + password |
+| **Feature Name** | Election Commissioner Email/Password Login |
+| **Purpose** | Authenticate commissioner with email + password |
 | **Status** | ✅ IMPLEMENTED & VERIFIED |
 | **Frontend Pages** | ElectionCommissionerLogin.jsx |
 | **Backend APIs** | POST /api/commissioners/login |
@@ -83,7 +83,7 @@ The Voting System is a **full-stack election management platform** consisting of
 1. Email lookup → ElectionCommissioner.findOne({email})
 2. Check authMethod !== 'google'
 3. bcrypt.compare(password, stored_hash)
-4. generateToken(userId, 'faculty')
+4. generateToken(userId, 'commissioner')
 5. Returns JWT token
 ```
 
@@ -93,11 +93,11 @@ The Voting System is a **full-stack election management platform** consisting of
 
 ---
 
-#### A3: Google OAuth Login (Faculty)
+#### A3: Google OAuth Login (Election Commissioner)
 | Property | Value |
 |----------|-------|
-| **Feature Name** | Google OAuth Login (Faculty) |
-| **Purpose** | Authenticate faculty via Google account |
+| **Feature Name** | Google OAuth Login (Election Commissioner) |
+| **Purpose** | Authenticate commissioner via Google account |
 | **Status** | ✅ IMPLEMENTED & VERIFIED |
 | **Frontend Pages** | ElectionCommissionerLogin.jsx |
 | **Backend APIs** | GET /api/auth/google, GET /api/auth/google/callback |
@@ -114,8 +114,8 @@ The Voting System is a **full-stack election management platform** consisting of
 2. Redirects to Google OAuth provider
 3. User approves scope: ['profile', 'email']
 4. Callback to GET /auth/google/callback
-5. generateToken(req.user._id, 'faculty')
-6. Redirects to CLIENT_URL/login/faculty?token=XXX
+5. generateToken(req.user._id, 'commissioner')
+6. Redirects to CLIENT_URL/login/commissioner?token=XXX
 ```
 
 **Critical Issues Found**:
@@ -126,11 +126,11 @@ The Voting System is a **full-stack election management platform** consisting of
 
 ---
 
-#### A4: Student Login (Email + Referral Code)
+#### A4: Voter Login (Email + Referral Code)
 | Property | Value |
 |----------|-------|
-| **Feature Name** | Student Login (Email + Referral Code) |
-| **Purpose** | Students login using email & election referral code |
+| **Feature Name** | Voter Login (Email + Referral Code) |
+| **Purpose** | Voters login using email & election referral code |
 | **Status** | ✅ IMPLEMENTED & VERIFIED |
 | **Frontend Pages** | VoterLogin.jsx |
 | **Backend APIs** | POST /api/voter-auth/login |
@@ -165,7 +165,7 @@ The Voting System is a **full-stack election management platform** consisting of
 | Property | Value |
 |----------|-------|
 | **Feature Name** | OTP Verification (6-digit) |
-| **Purpose** | Verify student's OTP before voting |
+| **Purpose** | Verify voter's OTP before voting |
 | **Status** | ✅ IMPLEMENTED & VERIFIED |
 | **Frontend Pages** | VoterDashboard.jsx (Step 2) |
 | **Backend APIs** | POST /api/election/verify-otp, POST /api/election/vote |
@@ -179,10 +179,10 @@ The Voting System is a **full-stack election management platform** consisting of
 ```javascript
 // Code path verified in otpMiddleware.js
 1. Validate OTP format: /^\d{6}$/
-2. Fetch student with +otp flag
+2. Fetch voter with +otp flag
 3. Check otpUsed flag
 4. Check otpExpiry (10 minutes)
-5. bcrypt.compare(otp, student.otp)
+5. bcrypt.compare(otp, voter.otp)
 6. Mark otpUsed = true
 7. Proceed to next middleware
 ```
@@ -264,11 +264,11 @@ jwt.verify(token, JWT_SECRET)
 
 ### FEATURE CATEGORY B: ELECTION MANAGEMENT
 
-#### B1: Faculty Create Election
+#### B1: Election Commissioner Create Election
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Create Election |
-| **Purpose** | Faculty creates election with posts/candidates/timeline |
+| **Purpose** | Election Commissioner creates election with posts/candidates/timeline |
 | **Status** | ✅ IMPLEMENTED & VERIFIED |
 | **Frontend Pages** | ElectionCommissionerDashboard.jsx (Create tab) |
 | **Backend APIs** | POST /api/election/create |
@@ -297,7 +297,7 @@ jwt.verify(token, JWT_SECRET)
 
 ---
 
-#### B2: Faculty Update Election Timeline
+#### B2: Election Commissioner Update Election Timeline
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Update Election Timeline |
@@ -318,11 +318,11 @@ jwt.verify(token, JWT_SECRET)
 
 ---
 
-#### B3: Faculty Upload Voter Excel
+#### B3: Election Commissioner Upload Voter Excel
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Upload Voter Excel File |
-| **Purpose** | Bulk import students from Excel |
+| **Purpose** | Bulk import voters from Excel |
 | **Status** | ✅ IMPLEMENTED & VERIFIED |
 | **Frontend Pages** | ElectionCommissionerDashboard.jsx (Upload tab) |
 | **Backend APIs** | POST /api/commissioners/upload-excel |
@@ -359,7 +359,7 @@ jwt.verify(token, JWT_SECRET)
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Face Self-Enrollment |
-| **Purpose** | Student captures their face via webcam |
+| **Purpose** | Voter captures their face via webcam |
 | **Status** | ✅ IMPLEMENTED |
 | **Frontend Pages** | VoterDashboard.jsx (Step 1) |
 | **Backend APIs** | POST /api/face/enroll |
@@ -381,7 +381,7 @@ jwt.verify(token, JWT_SECRET)
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Cast Vote (OTP + Face Verification) |
-| **Purpose** | Student votes after OTP and face verification |
+| **Purpose** | Voter votes after OTP and face verification |
 | **Status** | ✅ IMPLEMENTED & VERIFIED |
 | **Frontend Pages** | VoterDashboard.jsx (Steps 3-7) |
 | **Backend APIs** | POST /api/election/vote |
@@ -395,15 +395,15 @@ jwt.verify(token, JWT_SECRET)
 ```javascript
 // Code verified in electionController.js - vote() function
 STEP 1: Verify election is ACTIVE
-STEP 2: Verify student exists
+STEP 2: Verify voter exists
 STEP 3: Verify face registration (if required)
 STEP 4: Verify face verification (with 30-min expiry check)
-STEP 5: Verify student hasn't voted for this post
+STEP 5: Verify voter hasn't voted for this post
 STEP 6: Validate post exists
 STEP 7: Validate candidate exists
 STEP 8: Create Vote record (atomic transaction)
 STEP 9: Increment candidate vote count
-STEP 10: Mark student.votes[post] = true
+STEP 10: Mark voter.votes[post] = true
 STEP 11: Mark OTP as used
 ```
 
@@ -420,7 +420,7 @@ STEP 11: Mark OTP as used
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Batch Vote (Multiple Posts) |
-| **Purpose** | Student votes for multiple posts in one request |
+| **Purpose** | Voter votes for multiple posts in one request |
 | **Status** | ✅ IMPLEMENTED |
 | **Frontend Pages** | VoterDashboard.jsx |
 | **Backend APIs** | POST /api/election/batch-vote |
@@ -441,7 +441,7 @@ STEP 11: Mark OTP as used
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Prevent Duplicate Votes |
-| **Purpose** | Ensure one vote per student per post per election |
+| **Purpose** | Ensure one vote per voter per post per election |
 | **Status** | ✅ IMPLEMENTED & VERIFIED |
 | **Frontend Pages** | VoterDashboard.jsx |
 | **Backend APIs** | POST /api/election/vote |
@@ -454,10 +454,10 @@ STEP 11: Mark OTP as used
 **Verification**: ✅ WORKS (double-check)
 ```javascript
 // Code verified in Vote.js model
-VoteSchema.index({ studentId: 1, electionId: 1, post: 1 }, { unique: true });
+VoteSchema.index({ voterId: 1, electionId: 1, post: 1 }, { unique: true });
 
 // Also checked in vote() function
-if (student.votes.get(post)) {
+if (voter.votes.get(post)) {
     return res.status(403).json({ message: "Already voted" });
 }
 ```
@@ -476,7 +476,7 @@ if (student.votes.get(post)) {
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Face Verification + Liveness Detection |
-| **Purpose** | Verify student identity with anti-spoofing |
+| **Purpose** | Verify voter identity with anti-spoofing |
 | **Status** | ✅ IMPLEMENTED & VERIFIED |
 | **Frontend Pages** | VoterDashboard.jsx (Step 3) |
 | **Backend APIs** | POST /api/face/verify |
@@ -489,7 +489,7 @@ if (student.votes.get(post)) {
 **Verification**: ✅ WORKS (with ML dependency)
 ```javascript
 // Backend: faceController.js - verifyFace()
-1. Get student's stored face encoding
+1. Get voter's stored face encoding
 2. Send captured image to ML service
 3. Get liveness detection result
 4. Compare encodings (threshold 0.6)
@@ -580,7 +580,7 @@ if (student.votes.get(post)) {
 | Property | Value |
 |----------|-------|
 | **Feature Name** | View Live Vote Statistics |
-| **Purpose** | Faculty sees real-time vote counts during election |
+| **Purpose** | Election Commissioner sees real-time vote counts during election |
 | **Status** | ✅ IMPLEMENTED |
 | **Frontend Pages** | ElectionCommissionerDashboard.jsx (Overview tab) |
 | **Backend APIs** | GET /api/election/:electionId/live-stats |
@@ -609,7 +609,7 @@ if (student.votes.get(post)) {
 | Property | Value |
 |----------|-------|
 | **Feature Name** | View Published Results |
-| **Purpose** | Students/faculty view results after resultTime |
+| **Purpose** | Voters/commissioner view results after resultTime |
 | **Status** | ✅ IMPLEMENTED |
 | **Frontend Pages** | ElectionResultsPage.jsx |
 | **Backend APIs** | GET /api/election/:electionId/published-results |
@@ -637,7 +637,7 @@ if (student.votes.get(post)) {
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Generate Election Report (PDF) |
-| **Purpose** | Faculty exports election results as PDF |
+| **Purpose** | Election Commissioner exports election results as PDF |
 | **Status** | ✅ IMPLEMENTED |
 | **Frontend Pages** | ElectionCommissionerDashboard.jsx (Results tab) |
 | **Backend APIs** | GET /api/election/:electionId/report |
@@ -662,7 +662,7 @@ if (student.votes.get(post)) {
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Send Registration Email |
-| **Purpose** | Notify students of registration with referral code |
+| **Purpose** | Notify voters of registration with referral code |
 | **Status** | ✅ IMPLEMENTED & VERIFIED |
 | **Frontend Pages** | None (automatic on upload) |
 | **Backend APIs** | POST /api/commissioners/upload-excel |
@@ -694,7 +694,7 @@ if (student.votes.get(post)) {
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Send OTP Email |
-| **Purpose** | Send 6-digit OTP to student for voting |
+| **Purpose** | Send 6-digit OTP to voter for voting |
 | **Status** | ✅ IMPLEMENTED & VERIFIED |
 | **Frontend Pages** | None (automatic on login) |
 | **Backend APIs** | POST /api/voter-auth/login |
@@ -726,7 +726,7 @@ if (student.votes.get(post)) {
 | Property | Value |
 |----------|-------|
 | **Feature Name** | Send Results Notification Email |
-| **Purpose** | Notify students/faculty of results |
+| **Purpose** | Notify voters/commissioner of results |
 | **Status** | ✅ IMPLEMENTED (scheduled) |
 | **Frontend Pages** | None (automatic) |
 | **Backend APIs** | Scheduled task (pdfScheduler.js) |
@@ -763,7 +763,7 @@ if (student.votes.get(post)) {
 ```javascript
 // auditService.js & electionController.js
 Logged actions:
-- faculty_login
+- commissioner_login
 - election_create
 - vote_cast
 - face_verified
@@ -999,27 +999,27 @@ if (NODE_ENV === 'production') {
 
 ## Complete Workflow Verification
 
-### WORKFLOW 1: Faculty Registration & Election Setup
+### WORKFLOW 1: Election Commissioner Registration & Election Setup
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ FACULTY REGISTRATION → LOGIN → CREATE ELECTION → UPLOAD VOTERS │
+│ COMMISSIONER REGISTRATION → LOGIN → CREATE ELECTION → UPLOAD VOTERS │
 └─────────────────────────────────────────────────────────────┘
 
-STEP 1: Faculty Email/Password Registration
+STEP 1: Election Commissioner Email/Password Registration
    ❓ STATUS: NOT EXPLICITLY IMPLEMENTED
    - No /register endpoint found in code
-   - How are faculty accounts created?
+   - How are commissioner accounts created?
    - Likely: Admin creates manually or via API
 
-STEP 2: Faculty Login
+STEP 2: Election Commissioner Login
    ✅ STATUS: WORKS
    - POST /api/commissioners/login
    - Input: email, password
    - Output: JWT token
    - Backend: bcrypt verification
 
-STEP 3: Faculty Creates Election
+STEP 3: Election Commissioner Creates Election
    ✅ STATUS: WORKS
    - POST /api/election/create
    - Input: name, posts[], timeline
@@ -1027,34 +1027,34 @@ STEP 3: Faculty Creates Election
    - Output: electionId, referralCode
    - Database: Creates Election document
 
-STEP 4: Faculty Uploads Voter Excel
+STEP 4: Election Commissioner Uploads Voter Excel
    ✅ STATUS: WORKS
    - POST /api/commissioners/upload-excel
    - Input: Excel file (Name, Email, RollNo)
    - Validation: File format, columns
    - Action: Creates Voter documents
-   - Emails: Sends registration email to each student
+   - Emails: Sends registration email to each voter
    - Output: Upload success/failure count
 
-OUTCOME: ✅ WORKS (but faculty registration needs clarification)
+OUTCOME: ✅ WORKS (but commissioner registration needs clarification)
 ```
 
 ---
 
-### WORKFLOW 2: Student Voting Journey
+### WORKFLOW 2: Voter Voting Journey
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ STUDENT LOGIN → OTP → FACE ENROLL → FACE VERIFY → VOTE → CONFIRM │
+│ VOTER LOGIN → OTP → FACE ENROLL → FACE VERIFY → VOTE → CONFIRM │
 └──────────────────────────────────────────────────────────────┘
 
-STEP 1: Student Login with Email + Referral Code
+STEP 1: Voter Login with Email + Referral Code
    ✅ STATUS: WORKS
    - POST /api/voter-auth/login
    - Input: email, referralCode
    - Validation:
      * Referral code exists
-     * Student registered for election
+     * Voter registered for election
      * Email domain matches
    - Action:
      * Check if already voted (view-only)
@@ -1064,7 +1064,7 @@ STEP 1: Student Login with Email + Referral Code
      * Return JWT token
    - Output: JWT token, user info
 
-STEP 2: Student Enters OTP
+STEP 2: Voter Enters OTP
    ✅ STATUS: WORKS
    - POST /api/election/vote (with otpMiddleware)
    - Input: OTP, electionId
@@ -1076,7 +1076,7 @@ STEP 2: Student Enters OTP
    - Action: Middleware passes to next handler
    - Output: Continue to face verification
 
-STEP 3: Student Enrolls Face (if required)
+STEP 3: Voter Enrolls Face (if required)
    ✅ STATUS: WORKS
    - POST /api/face/verify
    - Input: Captured image via webcam
@@ -1089,7 +1089,7 @@ STEP 3: Student Enrolls Face (if required)
      * Face quality sufficient
    - Output: Encoding stored, face registered
 
-STEP 4: Student Verifies Face with Liveness
+STEP 4: Voter Verifies Face with Liveness
    ✅ STATUS: WORKS
    - POST /api/face/verify
    - Input: Video frames (5+ frames)
@@ -1103,13 +1103,13 @@ STEP 4: Student Verifies Face with Liveness
      * Store faceVerified + 30-min expiry
    - Output: faceVerified flag set
 
-STEP 5: Student Casts Vote
+STEP 5: Voter Casts Vote
    ✅ STATUS: WORKS
    - POST /api/election/vote
    - Input: post, candidate, electionId
    - Validations (in order):
      * Election ACTIVE
-     * Student exists
+     * Voter exists
      * Face encoding registered (if required)
      * Face verified + not expired
      * Not already voted for this post
@@ -1122,7 +1122,7 @@ STEP 5: Student Casts Vote
      * Mark Voter.otpUsed = true
    - Output: Vote success, vote ID
 
-STEP 6: Student Confirms Vote
+STEP 6: Voter Confirms Vote
    ✅ STATUS: WORKS (implicit)
    - No separate confirmation needed
    - Vote is atomic
@@ -1132,7 +1132,7 @@ OUTCOME: ✅ WORKS (complete 7-step process verified)
 
 ---
 
-### WORKFLOW 3: Faculty Post-Election (Results & Reports)
+### WORKFLOW 3: Election Commissioner Post-Election (Results & Reports)
 
 ```
 ┌────────────────────────────────────────┐
@@ -1144,14 +1144,14 @@ STEP 1: Election Ends (endTime passed)
    - electionStatus.js checks timing
    - No manual action required
 
-STEP 2: Faculty Views Results
+STEP 2: Election Commissioner Views Results
    ✅ STATUS: WORKS
    - GET /api/election/:electionId/results
    - Requires: current time >= endTime
    - Returns: Vote counts per post/candidate
    - Calculations: Percentages, totals
 
-STEP 3: Faculty Generates PDF Report
+STEP 3: Election Commissioner Generates PDF Report
    ⚠️ STATUS: WORKS (with storage concerns)
    - GET /api/election/:electionId/report
    - Generates PDF using PDFKit
@@ -1159,7 +1159,7 @@ STEP 3: Faculty Generates PDF Report
    - Storage: /reports/ directory (ephemeral on Render)
    - Issue: Files lost on container restart
 
-STEP 4: Faculty Views Audit Logs
+STEP 4: Election Commissioner Views Audit Logs
    ✅ STATUS: WORKS
    - GET /api/audit-logs
    - Shows: All actions, timestamps, users
@@ -1170,21 +1170,21 @@ OUTCOME: ✅ WORKS (with file storage limitation)
 
 ---
 
-### WORKFLOW 4: Already-Voted Student (View-Only)
+### WORKFLOW 4: Already-Voted Voter (View-Only)
 
 ```
 ┌──────────────────────────────────────────────┐
-│ STUDENT VOTED → TRIES TO LOGIN AGAIN → VIEW ONLY │
+│ VOTER VOTED → TRIES TO LOGIN AGAIN → VIEW ONLY │
 └──────────────────────────────────────────────┘
 
-STEP 1: Student Attempts Login
+STEP 1: Voter Attempts Login
    ✅ STATUS: WORKS
    - POST /api/voter-auth/login
    - Check: hasVoted = true
    - Returns: JWT token + alreadyVoted flag
    - Frontend: Disables voting, shows "Already Voted"
 
-STEP 2: Student Checks Results
+STEP 2: Voter Checks Results
    ✅ STATUS: WORKS (if available)
    - GET /api/election/:electionId/results
    - If current time >= resultTime: Shows results
@@ -1199,17 +1199,17 @@ OUTCOME: ✅ WORKS (graceful handling)
 
 ```
 ┌────────────────────────────────────────────┐
-│ ELECTION NOT YET ACTIVE → STUDENT LOGS IN → VIEW ONLY │
+│ ELECTION NOT YET ACTIVE → VOTER LOGS IN → VIEW ONLY │
 └────────────────────────────────────────────┘
 
-STEP 1: Student Logs In Before Election Starts
+STEP 1: Voter Logs In Before Election Starts
    ✅ STATUS: WORKS
    - POST /api/voter-auth/login
    - Check: now < election.startTime
    - Returns: JWT token + allowViewOnly flag
    - Frontend: Disables voting, shows timer
 
-STEP 2: Student Checks Results (Not Yet Available)
+STEP 2: Voter Checks Results (Not Yet Available)
    ✅ STATUS: WORKS
    - GET /api/election/:electionId/results
    - Check: now >= election.resultTime
@@ -1235,18 +1235,18 @@ Auth: None (public)
 
 Request Body:
 {
-  "email": "faculty@example.com",
+  "email": "commissioner@example.com",
   "password": "password123"
 }
 
 Expected Response (200):
 {
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "role": "faculty",
+  "role": "commissioner",
   "user": {
     "id": "507f1f77bcf86cd799439011",
     "name": "Dr. Smith",
-    "email": "faculty@example.com"
+    "email": "commissioner@example.com"
   }
 }
 
@@ -1258,7 +1258,7 @@ Error Responses:
 
 Database Changes:
 - No changes (read-only)
-- Audit log: faculty_login action recorded
+- Audit log: commissioner_login action recorded
 ```
 
 **Verification**: ✅ WORKS
@@ -1272,7 +1272,7 @@ URL: http://[backend]/api/commissioners/upload-excel
 Headers: 
   - Authorization: Bearer [token]
   - Content-Type: multipart/form-data
-Auth: JWT, Role: faculty
+Auth: JWT, Role: commissioner
 
 Request Body (FormData):
 {
@@ -1304,7 +1304,7 @@ Error Responses:
 Database Changes:
 - Creates Voter documents
 - Audit log: voter_upload action recorded
-- Email sent to each student
+- Email sent to each voter
 ```
 
 **Verification**: ✅ WORKS
@@ -1326,20 +1326,20 @@ Auth: None (public)
 
 Request Body:
 {
-  "email": "student@example.com",
+  "email": "voter@example.com",
   "referralCode": "AKGEC-2024-ABC"
 }
 
 Expected Response (200):
 {
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "role": "student",
+  "role": "voter",
   "user": {
     "id": "507f1f77bcf86cd799439012",
     "name": "Rajesh Kumar",
-    "email": "student@example.com",
+    "email": "voter@example.com",
     "electionId": "607f1f77bcf86cd799439011",
-    "electionName": "Student Body Election 2024",
+    "electionName": "Voter Body Election 2024",
     "message": "OTP sent to your email",
     "alreadyVoted": false,
     "allowViewOnly": false
@@ -1376,7 +1376,7 @@ Error Responses:
 Database Changes:
 - Voter.otp = bcrypt(newOTP)
 - Voter.otpExpiry = now + 10 minutes
-- Email sent to student
+- Email sent to voter
 - Audit log: voter_login action recorded
 ```
 
@@ -1393,11 +1393,11 @@ URL: http://[backend]/api/election/create
 Headers: 
   - Authorization: Bearer [token]
   - Content-Type: application/json
-Auth: JWT, Role: faculty
+Auth: JWT, Role: commissioner
 
 Request Body:
 {
-  "name": "Student Body Election 2024",
+  "name": "Voter Body Election 2024",
   "posts": [
     {
       "postName": "President",
@@ -1421,7 +1421,7 @@ Expected Response (201):
   "referralCode": "AKGEC-2024-ABC",
   "election": {
     "_id": "507f1f77bcf86cd799439013",
-    "name": "Student Body Election 2024",
+    "name": "Voter Body Election 2024",
     "posts": [...],
     "referralCode": "AKGEC-2024-ABC",
     "createdBy": "607f1f77bcf86cd799439011",
@@ -1434,7 +1434,7 @@ Error Responses:
 - 400: "Start time must be before end time"
 - 400: "Result time must be after end time"
 - 401: "Unauthorized"
-- 403: "Forbidden - faculty only"
+- 403: "Forbidden - commissioner only"
 - 500: "Server error"
 
 Database Changes:
@@ -1504,13 +1504,13 @@ Possible Transaction Failures:
 Method: GET
 URL: http://[backend]/api/election/[electionId]/results
 Headers: Authorization: Bearer [token]
-Auth: JWT, Role: faculty | student
+Auth: JWT, Role: commissioner | voter
 
 Expected Response (200):
 {
   "election": {
     "_id": "607f1f77bcf86cd799439011",
-    "name": "Student Body Election 2024",
+    "name": "Voter Body Election 2024",
     "posts": [
       {
         "postName": "President",
@@ -1590,7 +1590,7 @@ Expected Response (200):
 {
   "message": "Face encoding generated successfully",
   "face_encoding": [0.123, 0.456, ...128 values...],
-  "student": {
+  "voter": {
     "id": "507f1f77bcf86cd799439012",
     "name": "Rajesh Kumar",
     "faceRegistered": true
@@ -1695,7 +1695,7 @@ Auth: JWT
 Expected Response (200):
 {
   "userId": "507f1f77bcf86cd799439012",
-  "role": "student" | "faculty",
+  "role": "voter" | "commissioner",
   "authType": "jwt" | "session"
 }
 
@@ -1913,7 +1913,7 @@ Schema:
   startTime: Date (required),
   endTime: Date (required),
   resultTime: Date (required),
-  createdBy: ObjectId (Faculty ref),
+  createdBy: ObjectId (Election Commissioner ref),
   reportPath: String,
   reportGenerated: Boolean (default false),
   resultsEmailSent: Boolean (default false),
@@ -1923,7 +1923,7 @@ Schema:
 
 Indexes:
 - referralCode (unique)
-- createdBy (for faculty queries)
+- createdBy (for commissioner queries)
 
 Unique Constraints:
 - referralCode: Must be unique across elections
@@ -1952,7 +1952,7 @@ Forensic Logging:
 
 ---
 
-### Collection 2: Voters (Students)
+### Collection 2: Voters (Voters)
 
 ```javascript
 Schema:
@@ -1990,7 +1990,7 @@ Operations Verified:
 ✅ UPDATE: 
   - OTP update (otp + otpExpiry)
   - Face encoding update
-  - Vote marking (student.votes.set(post, true))
+  - Vote marking (voter.votes.set(post, true))
   - Account lockout (failedLoginAttempts)
 ✅ DELETE: Explicit delete endpoints exist
 
@@ -2020,7 +2020,7 @@ Security Checks:
 Schema:
 {
   _id: ObjectId,
-  studentId: ObjectId (Voter ref, required),
+  voterId: ObjectId (Voter ref, required),
   electionId: ObjectId (Election ref, required),
   post: String (required),
   candidate: String (required),
@@ -2030,7 +2030,7 @@ Schema:
 }
 
 Indexes:
-- Unique compound index: {studentId: 1, electionId: 1, post: 1}
+- Unique compound index: {voterId: 1, electionId: 1, post: 1}
   (Prevents duplicate votes for same post in same election)
 
 Operations Verified:
@@ -2058,7 +2058,7 @@ Uniqueness Enforcement:
 
 ---
 
-### Collection 4: ElectionCommissioners (Faculty)
+### Collection 4: ElectionCommissioners (Election Commissioner)
 
 ```javascript
 Schema:
@@ -2068,7 +2068,7 @@ Schema:
   email: String (unique, required),
   phone: String,
   password: String (select: false, hashed, optional for Google OAuth),
-  role: String (enum: ['faculty'], default 'faculty'),
+  role: String (enum: ['commissioner'], default 'commissioner'),
   authMethod: String (enum: ['local', 'google']),
   failedLoginAttempts: Number (default 0),
   accountLocked: Boolean (default false),
@@ -2081,7 +2081,7 @@ Indexes:
 - authMethod (optional, for filtering)
 
 Operations Verified:
-✅ CREATE: Creates faculty account
+✅ CREATE: Creates commissioner account
 ✅ READ: findOne({email})
 ✅ UPDATE:
   - Password change
@@ -2117,10 +2117,10 @@ if (this.isModified('password') && this.authMethod === 'local') {
 Schema:
 {
   _id: ObjectId,
-  userId: ObjectId (Faculty/Student ref),
-  role: String (enum: ['faculty', 'student']),
+  userId: ObjectId (Election Commissioner/Voter ref),
+  role: String (enum: ['commissioner', 'voter']),
   action: String (enum: [
-    'faculty_login',
+    'commissioner_login',
     'election_create',
     'voter_upload',
     'vote_cast',
@@ -2152,7 +2152,7 @@ Operations Verified:
 ✅ DELETE: NOT IMPLEMENTED (keep forever)
 
 Audit Events Logged:
-✅ Faculty login
+✅ Election Commissioner login
 ✅ Election creation
 ✅ Voter uploads
 ✅ Vote casting
@@ -2183,7 +2183,7 @@ session.startTransaction();
 try {
     await Vote.create([...], { session });
     await Election.updateOne(..., { session });
-    await student.save({ session });
+    await voter.save({ session });
     await session.commitTransaction();
 } catch {
     await session.abortTransaction();
@@ -2255,30 +2255,30 @@ try {
 
 **Roles Defined**:
 ```javascript
-- "faculty": Can create elections, upload voters, view results
-- "student": Can vote, view results (after publication)
+- "commissioner": Can create elections, upload voters, view results
+- "voter": Can vote, view results (after publication)
 ```
 
 **Implementation**:
 ```javascript
 ✅ roleMiddleware.js checks user.role
-✅ Routes protected with roleCheck(["faculty"]) or roleCheck(["student"])
+✅ Routes protected with roleCheck(["commissioner"]) or roleCheck(["voter"])
 ✅ Enforces role on every protected endpoint
 ```
 
 **Verification**: ✅ WORKS
 
 **Protected Routes**:
-- ✅ POST /election/create → faculty only
-- ✅ POST /commissioners/upload-excel → faculty only
-- ✅ POST /election/vote → student only
-- ✅ GET /results → faculty or student (post-publication)
+- ✅ POST /election/create → commissioner only
+- ✅ POST /commissioners/upload-excel → commissioner only
+- ✅ POST /election/vote → voter only
+- ✅ GET /results → commissioner or voter (post-publication)
 
 ---
 
 ### D. Password Security
 
-**Faculty Password Hashing**:
+**Election Commissioner Password Hashing**:
 ```javascript
 ✅ bcryptjs with salt rounds: 10
 ✅ Pre-save hook: Only hashes if modified
@@ -2466,10 +2466,10 @@ if (NODE_ENV === 'production') {
 **Pages Implemented**:
 ```
 ✅ / (Landing page)
-✅ /login (Faculty login)
-✅ /login/voter (Student login)
-✅ /commissioner/dashboard (Faculty dashboard)
-✅ /voter/dashboard (Student voting dashboard)
+✅ /login (Election Commissioner login)
+✅ /login/voter (Voter login)
+✅ /commissioner/dashboard (Election Commissioner dashboard)
+✅ /voter/dashboard (Voter voting dashboard)
 ✅ /election/:id/results (Results page)
 ✅ /face-verification (Deprecated or moved)
 ✅ /election/:id (Election details)
@@ -2480,15 +2480,15 @@ if (NODE_ENV === 'production') {
 **Route Protection**:
 - ✅ Protected routes check for JWT token
 - ✅ Redirect to /login if unauthorized
-- ✅ Role-based access (faculty vs student)
+- ✅ Role-based access (commissioner vs voter)
 
 ---
 
 ### B. Form Validation
 
 **Forms Implemented**:
-- ✅ Faculty login form
-- ✅ Student login form (email + referral code)
+- ✅ Election Commissioner login form
+- ✅ Voter login form (email + referral code)
 - ✅ Create election form
 - ✅ Excel upload form
 - ✅ Vote casting form
@@ -2616,7 +2616,7 @@ if (NODE_ENV === 'production') {
 
 **Report Generation**:
 ```
-1. Faculty clicks "Generate Report"
+1. Election Commissioner clicks "Generate Report"
 2. Backend: Queries election data
 3. Backend: Generates PDF with PDFKit
 4. Backend: Saves to /reports/ directory
@@ -2689,15 +2689,15 @@ Affected Features:
 
 Behavior:
 - Backend returns 500 "ML service error"
-- Student cannot proceed if face required
-- Other students can still vote (if face optional)
+- Voter cannot proceed if face required
+- Other voters can still vote (if face optional)
 
 If FACE_VERIFICATION_REQUIRED=true:
-- ❌ ALL students blocked from voting
+- ❌ ALL voters blocked from voting
 - 🔴 ELECTION HALTED
 
 If FACE_VERIFICATION_REQUIRED=false:
-- ✅ Students can vote without face
+- ✅ Voters can vote without face
 - ⚠️ Security bypassed
 ```
 
@@ -2771,7 +2771,7 @@ Recovery:
 
 ### F. Expired OTP
 
-**Scenario**: Student submits OTP older than 10 minutes
+**Scenario**: Voter submits OTP older than 10 minutes
 
 **Response**:
 ```
@@ -3332,9 +3332,9 @@ Estimated Fix Time: 30 minutes
 ### ✅ Verified & Ready
 
 1. **Authentication** (90%)
-   - Faculty email/password login
+   - Election Commissioner email/password login
    - Google OAuth login
-   - Student OTP login
+   - Voter OTP login
    - JWT token generation and verification
    - Token revocation on logout
 
@@ -3390,9 +3390,9 @@ Estimated Fix Time: 30 minutes
 
 ### ❌ Cannot Verify or Issues Found
 
-1. **Faculty Registration** (0%)
+1. **Election Commissioner Registration** (0%)
    - No `/register` endpoint found
-   - Unclear how faculty accounts are created
+   - Unclear how commissioner accounts are created
    - **Assumption**: Admin creates manually
    - **Action Required**: Verify registration flow
 
@@ -3402,7 +3402,7 @@ Estimated Fix Time: 30 minutes
    - **Fix Required**: Migrate to S3
 
 3. **File Upload Storage** (0%)
-   - Student images saved to `/uploads/` (ephemeral)
+   - Voter images saved to `/uploads/` (ephemeral)
    - Lost on container restart
    - **Fix Required**: Migrate to S3
 
@@ -3492,7 +3492,7 @@ Estimated Fix Time: 30 minutes
 | BUG-007 | No fallback if ML service down | MEDIUM | electionController.js | Voting halted completely |
 | BUG-008 | Audit logs not purged | MEDIUM | models/AuditLog.js | May grow unbounded |
 | BUG-009 | No image quality validation | MEDIUM | faceController.js | Poor quality images may match |
-| BUG-010 | Faculty registration not documented | MEDIUM | N/A | Unclear setup process |
+| BUG-010 | Election Commissioner registration not documented | MEDIUM | N/A | Unclear setup process |
 
 ### Low Priority
 
@@ -3507,12 +3507,12 @@ Estimated Fix Time: 30 minutes
 ## Missing Features
 
 1. **Refresh Token System** - No token refresh
-2. **Faculty Registration Endpoint** - No self-registration
+2. **Election Commissioner Registration Endpoint** - No self-registration
 3. **Election Template** - Cannot clone elections
 4. **Batch OTP Generation** - No bulk OTP sending
 5. **Results Trending** - No historical comparison
 6. **SMS Notifications** - Email only
-7. **Two-Factor for Faculty** - No 2FA for admin login
+7. **Two-Factor for Election Commissioner** - No 2FA for admin login
 8. **Election Scheduling** - No auto-start/stop
 9. **Vote Modification** - Cannot change vote after casting
 10. **Offline Mode** - No offline voting capability
@@ -3562,7 +3562,7 @@ BLOCKERS TO FIX (Priority Order):
 
 4. 🔴 S3 Migration for File Storage (8 hours)
    - Reports
-   - Student images
+   - Voter images
 
 5. ✅ Email Service Setup (0.5 hours)
    - Gmail credentials

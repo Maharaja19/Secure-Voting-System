@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 const path = require("path");
 const { addVoter } = require("../controllers/voterController");
 const Election = require("../models/Election");
-const Student = require("../models/Student");
+const Voter = require("../models/Voter");
 require("dotenv").config({ path: path.join(__dirname, "../.env") });
 
 const run = async () => {

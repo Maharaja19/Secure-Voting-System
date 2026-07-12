@@ -100,7 +100,7 @@ export default function FaceVerification({ onSuccess, onFailure }) {
 
     if (newAttempts >= MAX_ATTEMPTS) {
       setStatus(STATE.FAILED);
-      setMessage('Too many failed attempts. Please contact your faculty administrator.');
+      setMessage('Too many failed attempts. Please contact your commissioner administrator.');
       onFailure?.();
     } else {
       setStatus(STATE.ERROR);

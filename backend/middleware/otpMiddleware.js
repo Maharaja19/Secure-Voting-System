@@ -7,14 +7,14 @@ const logger = require("../utils/logger");
 const otpMiddleware = async (req, res, next) => {
     try {
         const { otp, electionId } = req.body;
-        const studentId = req.user?.userId;
+        const voterId = req.user?.userId;
 
         logger.debug("OTP Middleware - Request received:", {
             hasOtp: !!otp,
             otpType: typeof otp,
             otpValue: otp,
             electionId,
-            studentId
+            voterId
         });
 
         // 1️⃣ Validate input
@@ -22,36 +22,36 @@ const otpMiddleware = async (req, res, next) => {
             return res.status(400).json({ message: "OTP and electionId are required" });
         }
 
-        if (!studentId) {
+        if (!voterId) {
             return res.status(401).json({ message: "User not authenticated" });
         }
 
-        // 2️⃣ Fetch correct student (CRITICAL FIX)
+        // 2️⃣ Fetch correct voter (CRITICAL FIX)
         // Need to select +otp because otp field has select: false in schema
-        let student;
+        let voter;
         try {
-            // Ensure studentId is a valid ObjectId
-            if (!mongoose.Types.ObjectId.isValid(studentId)) {
+            // Ensure voterId is a valid ObjectId
+            if (!mongoose.Types.ObjectId.isValid(voterId)) {
                 return res.status(400).json({ message: "Invalid voter ID format" });
             }
             if (!mongoose.Types.ObjectId.isValid(electionId)) {
                 return res.status(400).json({ message: "Invalid election ID format" });
             }
 
-            // First, try to find student with both _id and electionId
-            student = await Voter.findOne({
-                _id: new mongoose.Types.ObjectId(studentId),
+            // First, try to find voter with both _id and electionId
+            voter = await Voter.findOne({
+                _id: new mongoose.Types.ObjectId(voterId),
                 electionId: new mongoose.Types.ObjectId(electionId)
             }).select('+otp +otpExpiry');
 
             // If not found, try just by _id (debugging purposes)
-            if (!student) {
-                logger.debug("Student not found with both _id and electionId, trying with just _id");
-                student = await Voter.findById(new mongoose.Types.ObjectId(studentId)).select('+otp');
-                if (student && student.electionId.toString() !== electionId) {
-                    logger.debug("Student found but electionId mismatch");
+            if (!voter) {
+                logger.debug("Voter not found with both _id and electionId, trying with just _id");
+                voter = await Voter.findById(new mongoose.Types.ObjectId(voterId)).select('+otp');
+                if (voter && voter.electionId.toString() !== electionId) {
+                    logger.debug("Voter found but electionId mismatch");
                     logger.debug("Expected:", electionId);
-                    logger.debug("Actual:", student.electionId.toString());
+                    logger.debug("Actual:", voter.electionId.toString());
                 }
             }
         } catch (queryError) {
@@ -63,30 +63,30 @@ const otpMiddleware = async (req, res, next) => {
             });
         }
 
-        logger.debug("OTP Middleware - Student found:", {
-            studentId: student?._id,
-            hasOtp: !!student?.otp,
-            otpType: typeof student?.otp,
-            otpLength: student?.otp?.length,
-            studentExists: !!student
+        logger.debug("OTP Middleware - Voter found:", {
+            voterId: voter?._id,
+            hasOtp: !!voter?.otp,
+            otpType: typeof voter?.otp,
+            otpLength: voter?.otp?.length,
+            voterExists: !!voter
         });
 
-        if (!student) {
+        if (!voter) {
             return res.status(404).json({ message: "Voter not found for this election" });
         }
 
         // 3️⃣ Check OTP already used
-        if (student.otpUsed) {
+        if (voter.otpUsed) {
             return res.status(403).json({ message: "OTP already used" });
         }
 
         // 3.5️⃣ Check OTP expiry
-        if (student.otpExpiry && getUTCNow() > student.otpExpiry) {
+        if (voter.otpExpiry && getUTCNow() > voter.otpExpiry) {
             return res.status(403).json({ message: "OTP has expired. Please request a new one by logging in again." });
         }
 
-        // 4️⃣ Compare OTP - ensure student.otp exists
-        if (!student.otp) {
+        // 4️⃣ Compare OTP - ensure voter.otp exists
+        if (!voter.otp) {
             return res.status(400).json({ message: "OTP not found for this voter" });
         }
 
@@ -105,15 +105,15 @@ const otpMiddleware = async (req, res, next) => {
 
         logger.debug("OTP Validation - Comparing:", {
             receivedOtp: otpString,
-            storedOtp: student.otp.substring(0, 20) + '...', // Log first 20 chars for security
+            storedOtp: voter.otp.substring(0, 20) + '...', // Log first 20 chars for security
             otpLength: otpString.length,
-            storedOtpType: typeof student.otp
+            storedOtpType: typeof voter.otp
         });
 
         // Compare OTP using bcrypt
         let isValid = false;
         try {
-            isValid = await bcrypt.compare(otpString, student.otp);
+            isValid = await bcrypt.compare(otpString, voter.otp);
             logger.debug("OTP Comparison result:", isValid);
         } catch (compareError) {
             logger.error("Bcrypt compare error:", compareError);
@@ -124,8 +124,8 @@ const otpMiddleware = async (req, res, next) => {
             return res.status(412).json({ message: "Invalid OTP" });
         }
 
-        // 5️⃣ Attach student for next middleware/controller
-        req.student = student;
+        // 5️⃣ Attach voter for next middleware/controller
+        req.voter = voter;
 
         next();
     } catch (error) {
@@ -133,7 +133,7 @@ const otpMiddleware = async (req, res, next) => {
         logger.error("Error details:", {
             message: error.message,
             stack: error.stack,
-            studentId: req.user?.userId,
+            voterId: req.user?.userId,
             electionId: req.body?.electionId,
             otpReceived: req.body?.otp,
             otpType: typeof req.body?.otp,
