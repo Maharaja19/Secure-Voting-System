@@ -3,7 +3,7 @@ import axios from 'axios';
 // ⚠️ VITE_API_URL must be set in .env.production or deployment environment
 // For CloudFront deployment, use relative paths (/api) since frontend and API share the same origin
 const apiBaseUrl = import.meta.env.VITE_API_URL
-    ? `${import.meta.env.VITE_API_URL}/api`
+    ? import.meta.env.VITE_API_URL
     : (import.meta.env.PROD ? '/api' : 'http://localhost:5000/api');
 
 if (import.meta.env.PROD && !import.meta.env.VITE_API_URL) {
