@@ -45,15 +45,37 @@ router.post("/logout", authMiddleware, async (req, res) => {
   }
 });
 
+const getClientUrl = (req) => {
+  const host = req.get("host") || "";
+  const referer = req.get("referer") || req.get("origin") || "";
+  if (host.includes("localhost") || host.includes("127.0.0.1") || referer.includes("localhost") || referer.includes("127.0.0.1")) {
+    return "http://localhost:3000";
+  }
+  return process.env.CLIENT_URL || "https://d3uiapcq065by7.cloudfront.net";
+};
+
+const getCallbackUrl = (req) => {
+  const host = req.get("host") || "";
+  const referer = req.get("referer") || req.get("origin") || "";
+  if (host.includes("localhost") || host.includes("127.0.0.1") || referer.includes("localhost") || referer.includes("127.0.0.1")) {
+    return "http://localhost:5000/api/auth/google/callback";
+  }
+  return process.env.GOOGLE_CALLBACK_URL || "https://d3uiapcq065by7.cloudfront.net/api/auth/google/callback";
+};
+
 /* =========================
    GOOGLE OAUTH LOGIN
 ========================= */
 router.get(
   "/google",
-  passport.authenticate("google", {
-    scope: ["profile", "email"],
-    prompt: "select_account"
-  })
+  (req, res, next) => {
+    const callbackURL = getCallbackUrl(req);
+    passport.authenticate("google", {
+      scope: ["profile", "email"],
+      prompt: "select_account",
+      callbackURL
+    })(req, res, next);
+  }
 );
 
 /* =========================
@@ -61,16 +83,23 @@ router.get(
 ========================= */
 router.get(
   "/google/callback",
-  passport.authenticate("google", {
-    failureRedirect: `${process.env.CLIENT_URL}/login?error=google_failed`,
-    session: true
-  }),
+  (req, res, next) => {
+    const callbackURL = getCallbackUrl(req);
+    const clientUrl = getClientUrl(req);
+
+    passport.authenticate("google", {
+      callbackURL,
+      failureRedirect: `${clientUrl}/login/commissioner?error=google_failed`,
+      session: true
+    })(req, res, next);
+  },
   (req, res) => {
     // SUCCESS
     const token = generateToken(req.user._id, "commissioner");
+    const clientUrl = getClientUrl(req);
 
     res.redirect(
-      `${process.env.CLIENT_URL}/login/commissioner?token=${token}&user=${encodeURIComponent(
+      `${clientUrl}/login/commissioner?token=${token}&user=${encodeURIComponent(
         JSON.stringify({
           id: req.user._id,
           name: req.user.name,

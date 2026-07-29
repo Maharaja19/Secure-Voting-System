@@ -136,32 +136,73 @@ const uploadExcel = async (req, res) => {
         let emailErrors = 0;
         let smsErrors = 0;
         let skippedCount = 0;
+        const skippedDetails = [];
 
-        for (const row of votersData) {
-            // Handle case-insensitive column names
-            const Name = row.Name || row.name || row.NAME;
-            const Email = row.Email || row.email || row.EMAIL;
-            const RollNo = row.RollNo || row.rollNo || row.ROLLNO || row.RollNumber || row.rollNumber || row.ROLLNUMBER;
-            const Phone = row.Phone || row.phone || row.PHONE; // Required phone column
-            const Image = row.Image || row.image || row.IMAGE || row.Photo || row.photo; // Required image filename
+        let rowIndex = 1; // 1-indexed row number (excluding header assuming row 1 is header)
+        for (const rawRow of votersData) {
+            rowIndex++;
 
-            // Validate ALL required fields are present
-            if (!Name || !Email || !RollNo || !Phone || !Image) {
+            // Trim keys of the raw row object to handle accidental leading/trailing spaces in column headers
+            const row = {};
+            for (const key in rawRow) {
+                if (Object.prototype.hasOwnProperty.call(rawRow, key)) {
+                    const trimmedKey = typeof key === 'string' ? key.trim() : key;
+                    row[trimmedKey] = rawRow[key];
+                }
+            }
+
+            // Handle case-insensitive column names and trim string values
+            const rawName = row.Name || row.name || row.NAME;
+            const rawEmail = row.Email || row.email || row.EMAIL;
+            const rawRollNo = row.RollNo || row.rollNo || row.ROLLNO || row.RollNumber || row.rollNumber || row.ROLLNUMBER;
+            const rawPhone = row.Phone || row.phone || row.PHONE;
+
+            const Name = typeof rawName === 'string' ? rawName.trim() : (rawName ? String(rawName).trim() : '');
+            const Email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : (rawEmail ? String(rawEmail).trim().toLowerCase() : '');
+            const RollNo = typeof rawRollNo === 'string' ? rawRollNo.trim() : (rawRollNo ? String(rawRollNo).trim() : '');
+            const Phone = typeof rawPhone === 'string' ? rawPhone.trim() : (rawPhone ? String(rawPhone).trim() : '');
+
+            // Optional image column (no longer required)
+            const rawImage = row.Image || row.image || row.IMAGE || row.Photo || row.photo;
+            const Image = typeof rawImage === 'string' ? rawImage.trim() : (rawImage ? String(rawImage).trim() : null);
+
+            // Validate ALL required fields are present (Name, Email, RollNo, Phone)
+            if (!Name || !Email || !RollNo || !Phone) {
                 skippedCount++;
-                console.log(`Skipping row - Missing required field(s): Name=${Name}, Email=${Email}, RollNo=${RollNo}, Phone=${Phone}, Image=${Image}`);
+                const missing = [];
+                if (!Name) missing.push("Name");
+                if (!Email) missing.push("Email");
+                if (!RollNo) missing.push("RollNo");
+                if (!Phone) missing.push("Phone");
+                const reason = `Missing required field(s): ${missing.join(', ')}`;
+                skippedDetails.push({ row: `Row ${rowIndex}`, reason });
+                console.log(`[Excel Upload] Row ${rowIndex} Skipped - ${reason}`);
                 continue;
             }
 
             // Domain check
-            const domain = Email.split("@")[1];
-            if (domain !== election.allowedDomain) continue;
+            const domainParts = Email.split("@");
+            const domain = domainParts.length > 1 ? domainParts[1] : '';
+            if (domain !== election.allowedDomain) {
+                skippedCount++;
+                const reason = `Email domain (@${domain}) does not match allowed domain (@${election.allowedDomain})`;
+                skippedDetails.push({ row: `Row ${rowIndex}`, reason });
+                console.log(`[Excel Upload] Row ${rowIndex} Skipped - ${reason}`);
+                continue;
+            }
 
             // Prevent duplicate voter for same election
             const exists = await Voter.findOne({
                 email: Email,
                 electionId
             });
-            if (exists) continue;
+            if (exists) {
+                skippedCount++;
+                const reason = `Voter with email '${Email}' already exists for this election`;
+                skippedDetails.push({ row: `Row ${rowIndex}`, reason });
+                console.log(`[Excel Upload] Row ${rowIndex} Skipped - ${reason}`);
+                continue;
+            }
 
             // Generate OTP for this election (will be used at login)
             const { otp, hashedOtp } = await generateOtp();
@@ -173,7 +214,9 @@ const uploadExcel = async (req, res) => {
                 rollNumber: RollNo,
                 phone: Phone || null,
                 photoUrl: Image || null,
-                photoUploaded: !!Image, // true if image provided
+                photoUploaded: !!Image,
+                faceRegistered: false,
+                faceVerified: false,
                 otp: hashedOtp,
                 otpExpiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // Placeholder, will be set at login
                 otpUsed: false,
@@ -221,7 +264,8 @@ const uploadExcel = async (req, res) => {
             message: "Voters uploaded successfully",
             votersAdded: savedCount,
             totalRows: votersData.length,
-            skippedRows: skippedCount
+            skippedRows: skippedCount,
+            skippedDetails
         };
 
         // Add warning messages if there were errors
@@ -238,7 +282,7 @@ const uploadExcel = async (req, res) => {
         }
 
         if (savedCount === 0 && votersData.length > 0) {
-            response.warning = "No voters were added. Please check that your Excel file has ALL required columns: Name, Email, RollNo, Phone, and Image (case-insensitive), and that email domains match the election's allowed domain.";
+            response.warning = "No voters were added. Please check that your Excel file has ALL required columns: Name, Email, RollNo, Phone (case-insensitive), and that email domains match the election's allowed domain.";
         }
 
         // Log the Excel upload event for audit trail

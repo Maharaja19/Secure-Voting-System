@@ -74,19 +74,17 @@ const isTokenRevoked = async (token) => {
   try {
     const redis = getRedis();
     if (!redis) {
-      // If Redis is not available, we cannot check revocation
-      // In production, this should fail closed
-      return process.env.NODE_ENV === 'production';
+        console.warn("Redis unavailable - skipping token revocation check");
+        return false;
     }
 
     const key = `${TOKEN_BLACKLIST_PREFIX}${token}`;
     const result = await redis.get(key);
     
     return result !== null;
-  } catch (error) {
-    console.error('Token revocation check error:', error);
-    // Fail closed in production
-    return process.env.NODE_ENV === 'production';
+  }catch (error) {
+      console.error("Token revocation check error:", error);
+      return false;
   }
 };
 

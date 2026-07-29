@@ -2,6 +2,7 @@ const Voter = require("../models/Voter");
 const Election = require("../models/Election");
 const mongoose = require("mongoose");
 const generateOtp = require("../utils/otpGenerator");
+const { sendRegistrationEmail } = require("../utils/emailService");
 
 /**
  * =========================
@@ -86,8 +87,8 @@ const addVoter = async (req, res) => {
         const commissionerId = req.user.userId;
 
         // Validate required fields
-        if (!electionId || !name || !email || !rollNumber) {
-            return res.status(400).json({ message: "All fields are required: electionId, name, email, rollNumber" });
+        if (!electionId || !name || !email || !rollNumber || !phone) {
+            return res.status(400).json({ message: "All fields are required: electionId, name, email, rollNumber, phone" });
         }
 
         // Validate electionId
@@ -105,9 +106,17 @@ const addVoter = async (req, res) => {
             return res.status(404).json({ message: "Election not found or you don't have permission to modify it" });
         }
 
+        // Domain check
+        const domain = email.trim().split("@")[1];
+        if (domain !== election.allowedDomain) {
+            return res.status(400).json({ 
+                message: `Email domain (@${domain}) does not match the election's allowed domain (@${election.allowedDomain})` 
+            });
+        }
+
         // Check if voter already exists for this election
         const existingVoter = await Voter.findOne({ 
-            email, 
+            email: email.trim().toLowerCase(), 
             electionId 
         });
 
@@ -120,21 +129,45 @@ const addVoter = async (req, res) => {
         
         // Create new voter
         const voter = await Voter.create({
-            name,
-            email,
-            rollNumber,
+            name: name.trim(),
+            email: email.trim().toLowerCase(),
+            rollNumber: rollNumber.trim(),
+            phone: phone ? phone.trim() : null,
+            photoUrl: null,
+            photoUploaded: false,
+            faceRegistered: false,
+            faceVerified: false,
             electionId,
-            otp: hashedOtp
+            otp: hashedOtp,
+            otpExpiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
         });
 
+        // Prepare election details for registration email
+        const electionDetails = {
+            name: election.name,
+            startTime: election.startTime,
+            endTime: election.endTime,
+            resultTime: election.resultTime,
+            allowedDomain: election.allowedDomain,
+            posts: election.posts
+        };
+
+        // Send registration email with referral code
+        try {
+            await sendRegistrationEmail(voter.email, election.referralCode, voter.name, electionDetails);
+        } catch (emailError) {
+            console.error("Failed to send registration email to", voter.email, ":", emailError.message);
+        }
+
         res.status(201).json({
-            message: "Voter added successfully",
+            message: "Voter added successfully and registration email sent",
             voter: {
                 _id: voter._id,
                 name: voter.name,
                 email: voter.email,
                 rollNumber: voter.rollNumber,
-                hasVoted: false, // New voter hasn't voted yet
+                phone: voter.phone,
+                hasVoted: false,
                 otpUsed: voter.otpUsed
             }
         });

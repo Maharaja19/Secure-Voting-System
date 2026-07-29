@@ -45,7 +45,9 @@ const ElectionCommissionerLogin = () => {
                     className="btn btn-primary btn-large"
                     style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}
                     onClick={() => {
-                        window.location.href = `${import.meta.env.VITE_API_URL}/api/auth/google`;
+                        const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+                        const googleAuthUrl = isLocalhost ? 'http://localhost:5000/api/auth/google' : '/api/auth/google';
+                        window.location.href = googleAuthUrl;
                     }}
                 >
                     <Chrome size={20} /> Continue with Google

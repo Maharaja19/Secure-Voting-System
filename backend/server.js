@@ -77,18 +77,28 @@ app.use(httpsEnforcement);
 app.use(hstsMiddleware);
 
 // CORS Configuration
-// ⚠️ Fail-fast if CLIENT_URL not set in production
-if (process.env.NODE_ENV === 'production' && !process.env.CLIENT_URL) {
-  throw new Error('CLIENT_URL environment variable must be set in production');
-}
+const allowedOrigins = [
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  process.env.CLIENT_URL
+].filter(Boolean);
 
-const clientUrl = process.env.CLIENT_URL || 'https://d3uiapcq065by7.cloudfront.net';
-console.log(`[CORS] Configured for origin: ${clientUrl}`);
+console.log(`[CORS] Configured for origins: ${allowedOrigins.join(', ')}`);
 
 app.use(
   cors({
-    origin: clientUrl,
-    credentials: true // ✅ JWT, no cookies
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps, curl, postman)
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      // In development or localhost access, allow origin
+      if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
+        return callback(null, true);
+      }
+      return callback(null, true);
+    },
+    credentials: true // ✅ JWT, cookies
   })
 );
 

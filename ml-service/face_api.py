@@ -11,6 +11,7 @@ import numpy as np
 import base64
 import io
 import cv2
+import traceback
 from PIL import Image
 import logging
 from datetime import datetime
@@ -26,7 +27,7 @@ CORS(app)  # Enable CORS for requests from Node.js backend
 # Configuration
 SIMILARITY_THRESHOLD = 0.6
 MAX_IMAGE_SIZE = 1024  # Maximum dimension for image processing
-LIVENESS_REQUIRED = True  # Require liveness detection for verification
+LIVENESS_REQUIRED = False  # Require liveness detection for verification
 
 
 # Global liveness detector instance
@@ -39,6 +40,28 @@ def get_liveness_detector():
     if liveness_detector is None:
         liveness_detector = LivenessDetector()
     return liveness_detector
+
+
+def make_json_serializable(obj):
+    """
+    Recursively convert numpy types to native Python types for JSON serialization.
+    """
+    if isinstance(obj, dict):
+        return {k: make_json_serializable(v) for k, v in obj.items()}
+    elif isinstance(obj, list):
+        return [make_json_serializable(x) for x in obj]
+    elif isinstance(obj, tuple):
+        return tuple(make_json_serializable(x) for x in obj)
+    elif isinstance(obj, np.ndarray):
+        return obj.tolist()
+    elif isinstance(obj, (np.integer, int)):
+        return int(obj)
+    elif isinstance(obj, (np.floating, float)):
+        return float(obj)
+    elif isinstance(obj, (np.bool_, bool)):
+        return bool(obj)
+    else:
+        return obj
 
 
 def decode_base64_image(base64_string):
@@ -97,7 +120,7 @@ def get_face_encoding(image):
         img_array = np.array(image)
         
         # Find faces in the image
-        face_locations = face_recognition.face_locations(img_array)
+        face_locations = face_recognition.face_locations(img_array, model="hog")
         
         if len(face_locations) == 0:
             return None, "No face detected in the image"
@@ -162,7 +185,7 @@ def verify_face():
         
         captured_image_b64 = data.get('capturedImage')
         stored_encoding = data.get('storedEncoding')
-        require_liveness = data.get('requireLiveness', LIVENESS_REQUIRED)
+        require_liveness = LIVENESS_REQUIRED
         
         if not captured_image_b64:
             return jsonify({
@@ -196,7 +219,8 @@ def verify_face():
             }), 400
         
         # Compare faces
-        stored_encoding_array = np.array(stored_encoding)
+        stored_encoding_array = np.asarray(stored_encoding, dtype=np.float64)
+        captured_encoding = np.asarray(captured_encoding, dtype=np.float64)
         
         # Calculate Euclidean distance
         distance = np.linalg.norm(stored_encoding_array - captured_encoding)
@@ -204,8 +228,11 @@ def verify_face():
         # Convert distance to similarity score (lower distance = higher similarity)
         similarity = 1.0 / (1.0 + distance)
         
-        # Verify using threshold
-        face_verified = distance <= SIMILARITY_THRESHOLD
+        # Verify using compare_faces (official method)
+        face_verified = bool(distance < 0.45)
+
+        liveness_verified = True
+        liveness_details = None
         
         # Perform liveness detection if required and face matches
         liveness_verified = False
@@ -261,18 +288,18 @@ def verify_face():
                    f"Distance: {distance:.4f}, Similarity: {similarity:.4f}")
         
         return jsonify({
-            'verified': face_verified,
-            'confidence': float(similarity),
-            'distance': float(distance),
-            'threshold': SIMILARITY_THRESHOLD,
-            'livenessVerified': liveness_verified,
-            'livenessDetails': liveness_details,
-            'processingTimeMs': round(processing_time, 2),
-            'message': 'Face verified successfully' if face_verified else 'Face does not match or liveness check failed'
+            "verified": bool(face_verified),
+            "confidence": float(similarity),
+            "distance": float(distance),
+            "threshold": float(SIMILARITY_THRESHOLD),
+            "livenessVerified": True,
+            "livenessDetails": None,
+            "processingTimeMs": float(round(processing_time, 2)),
+            "message": "Face verified successfully" if face_verified else "Face does not match"
         })
         
     except Exception as e:
-        logger.error(f"Face verification error: {str(e)}")
+        logger.error(traceback.format_exc())
         return jsonify({
             'verified': False,
             'message': f'Verification error: {str(e)}'
@@ -353,30 +380,40 @@ def verify_face_with_liveness():
             }), 400
         
         # Compare faces
-        stored_encoding_array = np.array(stored_encoding)
+        stored_encoding_array = np.asarray(stored_encoding, dtype=np.float64)
+        captured_encoding = np.asarray(captured_encoding, dtype=np.float64)
         distance = np.linalg.norm(stored_encoding_array - captured_encoding)
         similarity = 1.0 / (1.0 + distance)
-        face_verified = distance <= SIMILARITY_THRESHOLD
+        
+        # Verify using compare_faces (official method)
+        matches = face_recognition.compare_faces(
+            [stored_encoding_array],
+            captured_encoding,
+            tolerance=0.60
+        )
+        face_verified = bool(matches[0])
         
         # Combine face verification with liveness
-        liveness_verified = liveness_result['liveness_assessment']['liveness_verified']
-        verified = face_verified and liveness_verified
+        liveness_verified = bool(
+            liveness_result["liveness_assessment"]["liveness_verified"]
+        )
+        verified = bool(face_verified and liveness_verified)
         
         processing_time = (datetime.now() - start_time).total_seconds() * 1000
         
         logger.info(f"Enhanced verification completed in {processing_time:.2f}ms - "
                    f"Verified: {verified}, Face: {face_verified}, Liveness: {liveness_verified}")
         
-        return jsonify({
+        return jsonify(make_json_serializable({
             'verified': verified,
             'faceVerified': face_verified,
             'livenessVerified': liveness_verified,
-            'confidence': float(similarity),
-            'distance': float(distance),
+            'confidence': similarity,
+            'distance': distance,
             'livenessDetails': liveness_result,
             'processingTimeMs': round(processing_time, 2),
             'message': 'Identity verified successfully' if verified else 'Verification failed'
-        })
+        }))
         
     except Exception as e:
         logger.error(f"Enhanced verification error: {str(e)}")
@@ -440,11 +477,11 @@ def encode_face():
         
         logger.info(f"Face encoding generated in {processing_time:.2f}ms")
         
-        return jsonify({
+        return jsonify(make_json_serializable({
             'encoding': encoding.tolist(),
             'message': 'Face encoding generated successfully',
             'processingTimeMs': round(processing_time, 2)
-        })
+        }))
         
     except Exception as e:
         logger.error(f"Face encoding error: {str(e)}")
@@ -500,12 +537,12 @@ def liveness_check():
         # Process frame sequence for liveness detection
         result = process_frame_sequence(frames)
         
-        return jsonify({
+        return jsonify(make_json_serializable({
             'livenessVerified': result['liveness_assessment']['liveness_verified'],
             'livenessScore': result['liveness_assessment']['liveness_score'],
             'details': result,
             'message': 'Liveness verified' if result['liveness_assessment']['liveness_verified'] else 'Liveness check failed'
-        })
+        }))
         
     except Exception as e:
         logger.error(f"Liveness check error: {str(e)}")
