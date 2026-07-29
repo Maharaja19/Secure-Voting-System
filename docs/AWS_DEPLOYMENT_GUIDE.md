@@ -165,9 +165,9 @@ After=network.target
 [Service]
 User=ubuntu
 Group=ubuntu
-WorkingDirectory=/home/ubuntu/voting-system/ml-service
-Environment="PATH=/home/ubuntu/voting-system/ml-service/venv/bin"
-ExecStart=/home/ubuntu/voting-system/ml-service/venv/bin/gunicorn -c gunicorn.conf.py face_api:app
+WorkingDirectory=/home/ubuntu/Voting-System/ml-service
+Environment="PATH=/home/ubuntu/Voting-System/ml-service/venv/bin"
+ExecStart=/home/ubuntu/Voting-System/ml-service/venv/bin/gunicorn -c gunicorn.conf.py face_api:app
 Restart=always
 RestartSec=10
 

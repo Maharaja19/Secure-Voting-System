@@ -1,6 +1,10 @@
 import multiprocessing
 import os
 
+# Base directory (ml-service) and project root directory
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(BASE_DIR)
+
 # Server socket
 bind = f"0.0.0.0:{os.getenv('PORT', '5001')}"
 backlog = 2048
@@ -22,14 +26,20 @@ keepalive = 5
 proc_name = 'voting-ml-service'
 
 # Logging
-accesslog = '/home/ubuntu/voting-system/logs/ml/access.log'
-errorlog = '/home/ubuntu/voting-system/logs/ml/error.log'
+log_dir = os.getenv('LOG_DIR', os.path.join(PROJECT_ROOT, 'logs', 'ml'))
+try:
+    os.makedirs(log_dir, exist_ok=True)
+except Exception:
+    pass
+
+accesslog = os.getenv('GUNICORN_ACCESS_LOG', os.path.join(log_dir, 'access.log'))
+errorlog = os.getenv('GUNICORN_ERROR_LOG', os.path.join(log_dir, 'error.log'))
 loglevel = os.getenv('LOG_LEVEL', 'info')
 access_log_format = '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s" %(D)s'
 
 # Server mechanics
 daemon = False
-pidfile = '/home/ubuntu/voting-system/ml-service/gunicorn.pid'
+pidfile = os.getenv('GUNICORN_PID_FILE', os.path.join(BASE_DIR, 'gunicorn.pid'))
 user = None
 group = None
 tmp_upload_dir = None
@@ -42,4 +52,5 @@ certfile = None
 preload_app = False
 sendfile = True
 reuse_port = True
-chdir = '/home/ubuntu/voting-system/ml-service'
+chdir = os.getenv('GUNICORN_CHDIR', BASE_DIR)
+
