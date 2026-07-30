@@ -270,7 +270,7 @@ const ElectionList = () => {
         setEditingElection(null);
     };
 
-    const formatDate = (dateString) => formatISTDateTime(dateString, { month: 'short', day: 'numeric', year: 'numeric' });
+    const formatDate = (dateString) => formatISTDateTime(dateString, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
 
     // Calculate Stats
     const totalElectionsCount = elections.length;
