@@ -175,6 +175,9 @@ const ElectionDetailsPage = () => {
                     >
                         ← Back to Elections
                     </button>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span>🏢</span> Organization: {typeof election.organization === 'string' ? election.organization : (election.organization?.name || election.organizationName || 'Secure Voting Platform')}
+                    </div>
                     <h1 style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>{election.name}</h1>
                     <p style={{ color: 'var(--text-secondary)' }}>Detailed information about this election</p>
                     <div style={{ marginTop: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>

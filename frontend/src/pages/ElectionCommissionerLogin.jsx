@@ -34,8 +34,8 @@ const ElectionCommissionerLogin = () => {
                 className={styles.container}
             >
                 <div className={styles.header}>
-                    <div className={styles.logoCircle}>
-                        <School size={32} />
+                    <div className={styles.logoCircle} style={{ background: 'transparent', boxShadow: 'none' }}>
+                        <img src="/securevote.png" alt="SecureVote Logo" style={{ height: '64px', width: 'auto', objectFit: 'contain' }} />
                     </div>
                     <h1>Election Commissioner Portal</h1>
                     <p className={styles.subtitle}>Administrative control center</p>

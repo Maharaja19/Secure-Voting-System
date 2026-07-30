@@ -14,6 +14,7 @@ import {
 const EditElectionForm = ({ electionId, initialData, onClose, onSave }) => {
     const [formData, setFormData] = useState({
         name: '',
+        organization: '',
         startTime: '',
         endTime: '',
         resultTime: ''
@@ -28,8 +29,17 @@ const EditElectionForm = ({ electionId, initialData, onClose, onSave }) => {
     useEffect(() => {
         if (!initialData) return;
 
+        const getOrgStr = (data) => {
+            if (!data) return '';
+            if (typeof data.organization === 'string') return data.organization;
+            if (data.organization && typeof data.organization === 'object') return data.organization.name || '';
+            if (data.organizationName) return data.organizationName;
+            return '';
+        };
+
         setFormData({
             name: initialData.name || '',
+            organization: getOrgStr(initialData),
             startTime: utcToISTInput(initialData.startTime),
             endTime: utcToISTInput(initialData.endTime),
             resultTime: utcToISTInput(initialData.resultTime)
@@ -153,6 +163,18 @@ const EditElectionForm = ({ electionId, initialData, onClose, onSave }) => {
                                 <AlertCircle size={14} /> {errors.name}
                             </div>
                         )}
+                    </div>
+
+                    {/* Organization */}
+                    <div className={styles.inputGroup}>
+                        <label>Organization Name</label>
+                        <input
+                            name="organization"
+                            value={formData.organization}
+                            onChange={handleInputChange}
+                            disabled={loading}
+                            placeholder="e.g. Government College of Technology, ABC Pvt Ltd"
+                        />
                     </div>
 
                     {/* Start */}

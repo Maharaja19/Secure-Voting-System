@@ -430,6 +430,9 @@ const VoterDashboard = () => {
                     <>
                         {/* Title + Clock */}
                         <motion.div variants={itemVariants} className={styles.titleSection}>
+                            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.25rem', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                                <span>🏢</span> {typeof election.organization === 'string' ? election.organization : (election.organization?.name || election.organizationName || 'Secure Voting Platform')}
+                            </div>
                             <h1 className={styles.pageTitle}>{election.electionName}</h1>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center' }}>
                                 <RealTimeClock variant="compact" showSeconds={true} label="Now" />

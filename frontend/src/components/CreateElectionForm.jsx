@@ -11,7 +11,8 @@ import { istInputToUTC, getISTNowInput } from '../utils/timeUtilsFrontend';
 const CreateElectionForm = ({ onSuccess }) => {
     const [formData, setFormData] = useState({
         name: '',
-        allowedDomain: 'college.edu',
+        organization: '',
+        allowedDomain: 'institution.edu',
         startTime: '',
         endTime: '',
         resultTime: '',
@@ -212,12 +213,21 @@ const CreateElectionForm = ({ onSuccess }) => {
                             />
                         </div>
                         <div className="form-group">
+                            <label className="form-label">ORGANIZATION NAME</label>
+                            <input
+                                className="form-input"
+                                value={formData.organization}
+                                onChange={e => setFormData({ ...formData, organization: e.target.value })}
+                                placeholder="e.g. Government College of Technology, ABC Pvt Ltd"
+                            />
+                        </div>
+                        <div className="form-group">
                             <label className="form-label">RESTRICTED DOMAIN</label>
                             <input
                                 className="form-input"
                                 value={formData.allowedDomain}
                                 onChange={e => setFormData({ ...formData, allowedDomain: e.target.value })}
-                                placeholder="college.edu"
+                                placeholder="institution.com or college.edu"
                             />
                         </div>
                     </div>

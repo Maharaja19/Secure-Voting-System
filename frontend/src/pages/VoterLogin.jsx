@@ -43,8 +43,8 @@ const VoterLogin = () => {
                 className={styles.container}
             >
                 <div className={styles.header}>
-                    <div className={styles.logoCircle}>
-                        <GraduationCap size={32} />
+                    <div className={styles.logoCircle} style={{ background: 'transparent', boxShadow: 'none' }}>
+                        <img src="/securevote.png" alt="SecureVote Logo" style={{ height: '64px', width: 'auto', objectFit: 'contain' }} />
                     </div>
                     <h1>Voter Login</h1>
                     <p className={styles.subtitle}>Secure access to your voting portal</p>
@@ -57,7 +57,7 @@ const VoterLogin = () => {
                 <form onSubmit={handleSubmit} className={styles.form}>
                     <div className={styles.inputGroup}>
                         <label className={styles.label}>
-                            <Mail size={16} /> College Email
+                            <Mail size={16} /> Registered Email
                         </label>
                         <input
                             type="email"

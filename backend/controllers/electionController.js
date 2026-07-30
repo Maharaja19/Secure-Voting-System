@@ -12,6 +12,7 @@ const { getUTCNow, toUTC } = require("../utils/timeUtils");
 const { getElectionStatus: getElectionStatusUtil } = require("../utils/electionStatus");
 const { logAuditEvent } = require("../services/auditService");
 const { emitVoteCast, emitBatchVoteCast } = require("../events/voteEvents");
+const { buildPdfReport } = require("../utils/pdfGenerator");
 
 const getElectionById = async (req, res) => {
     try {
@@ -25,6 +26,7 @@ const getElectionById = async (req, res) => {
         res.status(200).json({
             _id: election._id,
             name: election.name,
+            organization: election.organization || { name: "Secure Voting Platform", logo: "", website: "" },
             startTime: election.startTime,
             endTime: election.endTime,
             resultTime: election.resultTime,
@@ -40,7 +42,7 @@ const getElectionById = async (req, res) => {
 
 const createElection = async (req, res) => {
     try {
-        const { name, posts, allowedDomain, startTime, endTime, resultTime } = req.body;
+        const { name, posts, allowedDomain, startTime, endTime, resultTime, organization, organizationName } = req.body;
         const createdBy = req.user.userId;
 
         if (!name || !posts || !allowedDomain || !startTime || !endTime || !resultTime) {
@@ -53,6 +55,19 @@ const createElection = async (req, res) => {
 
         if (new Date(endTime) >= new Date(resultTime)) {
             return res.status(400).json({ message: "Result time must be after end time" });
+        }
+
+        let orgData = { name: "Secure Voting Platform", logo: "", website: "" };
+        if (organization) {
+            if (typeof organization === 'string' && organization.trim()) {
+                orgData.name = organization.trim();
+            } else if (typeof organization === 'object') {
+                if (organization.name && organization.name.trim()) orgData.name = organization.name.trim();
+                if (organization.logo) orgData.logo = organization.logo.trim();
+                if (organization.website) orgData.website = organization.website.trim();
+            }
+        } else if (organizationName && typeof organizationName === 'string' && organizationName.trim()) {
+            orgData.name = organizationName.trim();
         }
 
         const domainPrefix = allowedDomain.split(".")[0].toUpperCase();
@@ -68,6 +83,7 @@ const createElection = async (req, res) => {
 
         const election = await Election.create({
             name,
+            organization: orgData,
             posts: formattedPosts,
             referralCode,
             allowedDomain,
@@ -1242,12 +1258,10 @@ const generateReport = async (req, res) => {
         const { electionId } = req.params;
         const commissionerId = req.user.userId;
 
-        // Validate electionId
         if (!mongoose.Types.ObjectId.isValid(electionId)) {
             return res.status(400).json({ message: "Invalid election ID format" });
         }
 
-        // Find the election
         const election = await Election.findOne({
             _id: electionId,
             createdBy: commissionerId
@@ -1257,140 +1271,29 @@ const generateReport = async (req, res) => {
             return res.status(404).json({ message: "Election not found or you don't have permission to access it" });
         }
 
-        // Check if results are published
         if (getUTCNow() < election.resultTime) {
             return res.status(400).json({ message: "Results are not published yet" });
         }
 
-        // Get total voters count
         const totalVoters = await Voter.countDocuments({ electionId });
-
-        // Get total votes cast
         const totalVotes = await Vote.countDocuments({ electionId });
+        const voters = await Voter.find({ electionId }).select('name rollNumber voterId email hasVoted');
 
-        // Create PDF document with professional margins
+        const voteResults = await Vote.aggregate([
+            { $match: { electionId: election._id } },
+            { $group: { _id: { post: "$post", candidate: "$candidate" }, count: { $sum: 1 } } }
+        ]);
+
         const doc = new PDFDocument({
             margin: 50,
-            size: 'A4'
+            size: 'A4',
+            bufferPages: true
         });
 
-        // Set response headers for PDF
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename=SecureCampusElection_Report_${election._id}.pdf`);
+        res.setHeader('Content-Disposition', `attachment; filename=SecureVotingPlatform_Report_${election._id}.pdf`);
 
-        // Pipe PDF to response
         doc.pipe(res);
-
-        // ============================================
-        // 1. COVER / HEADER SECTION
-        // ============================================
-        doc.fontSize(18)
-            .font('Helvetica-Bold')
-            .fillColor('#1e293b')
-            .text('Secure Campus Voting System', { align: 'center' });
-
-        doc.moveDown(0.5);
-
-        doc.fontSize(22)
-            .font('Helvetica-Bold')
-            .fillColor('#0f172a')
-            .text('Official Election Result Report', { align: 'center' });
-
-        doc.moveDown(1);
-
-        // Horizontal divider line
-        doc.moveTo(50, doc.y)
-            .lineTo(545, doc.y)
-            .strokeColor('#cbd5e1')
-            .lineWidth(1)
-            .stroke();
-
-        doc.moveDown(1.5);
-
-        // Election name and code
-        doc.fontSize(16)
-            .font('Helvetica-Bold')
-            .fillColor('#1e293b')
-            .text(election.name, { align: 'center' });
-
-        doc.moveDown(0.3);
-
-        doc.fontSize(11)
-            .font('Helvetica')
-            .fillColor('#64748b')
-            .text(`Election Code: ${election.referralCode}`, { align: 'center' });
-
-        doc.moveDown(0.5);
-
-        doc.fontSize(9)
-            .font('Helvetica')
-            .fillColor('#94a3b8')
-            .text(`Report Generated: ${new Date().toLocaleString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
-            })}`, { align: 'center' });
-
-        doc.moveDown(2);
-
-        // ============================================
-        // 2. ELECTION SUMMARY SECTION
-        // ============================================
-        doc.fontSize(14)
-            .font('Helvetica-Bold')
-            .fillColor('#1e293b')
-            .text('Election Summary', { align: 'left' });
-
-        doc.moveDown(0.8);
-
-        // Summary box with light background
-        const summaryStartY = doc.y;
-        const summaryBoxHeight = 140;
-
-        // Draw light background box
-        doc.rect(50, summaryStartY, 495, summaryBoxHeight)
-            .fillColor('#f8fafc')
-            .fill()
-            .strokeColor('#e2e8f0')
-            .lineWidth(0.5)
-            .stroke();
-
-        // Summary content
-        const summaryLeft = 60;
-        const summaryRight = 300;
-        let summaryY = summaryStartY + 15;
-        const lineHeight = 18;
-
-        doc.fontSize(10)
-            .font('Helvetica-Bold')
-            .fillColor('#475569')
-            .text('Election Name:', summaryLeft, summaryY);
-        doc.font('Helvetica')
-            .fillColor('#1e293b')
-            .text(election.name, summaryRight, summaryY);
-        summaryY += lineHeight;
-
-        doc.font('Helvetica-Bold')
-            .fillColor('#475569')
-            .text('Election Code:', summaryLeft, summaryY);
-        doc.font('Helvetica')
-            .fillColor('#1e293b')
-            .text(election.referralCode, summaryRight, summaryY);
-        summaryY += lineHeight;
-
-        doc.font('Helvetica-Bold')
-            .fillColor('#475569')
-            .text('Start Time:', summaryLeft, summaryY);
-        doc.font('Helvetica')
-            .fillColor('#1e293b')
-            .text(new Date(election.startTime).toLocaleString('en-US', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
             }), summaryRight, summaryY);
         summaryY += lineHeight;
 
@@ -1715,44 +1618,11 @@ const generateReport = async (req, res) => {
                 }
             }
         }
-
-        // ============================================
-        // 6. FOOTER SECTION
-        // ============================================
-        doc.moveDown(2);
-
-        // Divider line
-        doc.moveTo(50, doc.y)
-            .lineTo(545, doc.y)
-            .strokeColor('#cbd5e1')
-            .lineWidth(1)
-            .stroke();
-
-        doc.moveDown(1);
-
-        doc.fontSize(9)
-            .font('Helvetica')
-            .fillColor('#64748b')
-            .text('This is a system-generated official election report.', { align: 'center' });
-
-        doc.moveDown(0.3);
-
-        doc.fontSize(9)
-            .font('Helvetica')
-            .fillColor('#64748b')
-            .text('All votes were securely recorded and verified.', { align: 'center' });
-
-        doc.moveDown(0.3);
-
-        doc.fontSize(9)
-            .font('Helvetica-Bold')
-            .fillColor('#475569')
-            .text('Generated by: Secure Campus Voting System', { align: 'center' });
-
-        // Finalize PDF
+        
+        doc.pipe(res);
+        await buildPdfReport(doc, election, voters, totalVoters, totalVotes, voteResults);
         doc.end();
 
-        // Log the report generation event for audit trail
         logAuditEvent(commissionerId, "commissioner", "report_download", electionId, "Election", req);
 
     } catch (error) {

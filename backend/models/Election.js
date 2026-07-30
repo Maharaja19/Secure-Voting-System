@@ -52,6 +52,23 @@ const ElectionSchema = new mongoose.Schema({
         ref: "ElectionCommissioner",
         required: true
     },
+    organization: {
+        name: {
+            type: String,
+            default: "Secure Voting Platform",
+            trim: true
+        },
+        logo: {
+            type: String,
+            default: "",
+            trim: true
+        },
+        website: {
+            type: String,
+            default: "",
+            trim: true
+        }
+    },
     reportPath: {
         type: String,
         default: null

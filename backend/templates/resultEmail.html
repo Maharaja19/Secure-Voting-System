@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Official Election Results - Secure Voting Platform</title>
+</head>
+<body style="font-family: 'Segoe UI', Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 20px; color: #1e293b;">
+    <div style="max-width: 680px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);">
+        <!-- Header -->
+        <div style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%); padding: 30px 25px; text-align: center; color: #ffffff;">
+            <span style="background: rgba(255,255,255,0.2); font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 4px 12px; border-radius: 12px; letter-spacing: 1px;">Official Result Published</span>
+            <h1 style="margin: 12px 0 4px 0; font-size: 24px; font-weight: 700;">Secure Voting Platform</h1>
+            <p style="margin: 0; font-size: 13px; color: #93c5fd;">Organization: <strong>{{organizationName}}</strong></p>
+        </div>
+
+        <!-- Content -->
+        <div style="padding: 30px;">
+            <div style="text-align: center; margin-bottom: 25px;">
+                <h2 style="margin: 0; color: #0f172a; font-size: 22px;">{{electionName}}</h2>
+                <p style="margin: 6px 0 0 0; color: #64748b; font-size: 13px;">Election Access Code: <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px; color: #1e3a8a; font-weight: 700;">{{referralCode}}</code></p>
+            </div>
+
+            <!-- Statistics Grid Card -->
+            <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; margin-bottom: 25px;">
+                <h3 style="margin: 0 0 15px 0; color: #1e3a8a; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">📊 Election Turnout Summary</h3>
+                <table style="width: 100%; border-collapse: collapse; text-align: center;">
+                    <tr>
+                        <td style="width: 33.33%; padding: 12px; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0;">
+                            <div style="font-size: 22px; font-weight: 800; color: #1e3a8a;">{{totalVoters}}</div>
+                            <div style="font-size: 11px; color: #64748b; font-weight: 600; margin-top: 4px;">ELIGIBLE VOTERS</div>
+                        </td>
+                        <td style="width: 33.33%; padding: 12px; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0;">
+                            <div style="font-size: 22px; font-weight: 800; color: #2563eb;">{{totalVotes}}</div>
+                            <div style="font-size: 11px; color: #64748b; font-weight: 600; margin-top: 4px;">VOTES CAST</div>
+                        </td>
+                        <td style="width: 33.33%; padding: 12px; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0;">
+                            <div style="font-size: 22px; font-weight: 800; color: #16a34a;">{{turnoutPercentage}}%</div>
+                            <div style="font-size: 11px; color: #64748b; font-weight: 600; margin-top: 4px;">TURNOUT RATE</div>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+
+            <!-- Position Results HTML -->
+            <div style="margin-bottom: 30px;">
+                <h3 style="margin: 0 0 15px 0; color: #1e3a8a; font-size: 16px; font-weight: 700;">🏆 Winner Breakdown</h3>
+                {{resultsHtml}}
+            </div>
+
+            <!-- Action Button -->
+            <div style="text-align: center; margin-bottom: 25px;">
+                <a href="{{resultsUrl}}" style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%); color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 700; font-size: 15px; display: inline-block; box-shadow: 0 6px 18px rgba(37, 99, 235, 0.25);">
+                    View Full Results & Download Report &rarr;
+                </a>
+            </div>
+
+            <!-- Disclaimer -->
+            <div style="background-color: #f1f5f9; border-radius: 6px; padding: 12px; text-align: center; font-size: 12px; color: #64748b;">
+                <strong>Cryptographic Notice:</strong> All votes have been stored in an immutable, encrypted audit database. Official election reports are cryptographically hashed for audit compliance.
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 20px; text-align: center; color: #94a3b8; font-size: 12px;">
+            <p style="margin: 0; font-weight: 600; color: #64748b;">Secure Voting Platform</p>
+            <p style="margin: 4px 0 0 0; font-size: 11px;">Powered by Open Secure Election Technology</p>
+        </div>
+    </div>
+</body>
+</html>

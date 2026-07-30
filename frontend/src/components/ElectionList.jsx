@@ -367,6 +367,9 @@ const ElectionList = () => {
                             <motion.div key={election._id} variants={itemVariants} className={styles.card}>
                                 <div className={styles.header} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.25rem' }}>
                                     <div>
+                                        <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                            <span>🏢</span> {typeof election.organization === 'string' ? election.organization : (election.organization?.name || election.organizationName || 'Secure Voting Platform')}
+                                        </div>
                                         <h3 className={styles.name} style={{ margin: '0 0 0.5rem 0' }}>{election.name}</h3>
                                         <CountdownTimer election={election} />
                                     </div>

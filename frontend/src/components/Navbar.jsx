@@ -27,13 +27,20 @@ const Navbar = ({ role }) => {
     return (
         <nav className={styles.navbar} style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface)', position: 'sticky', top: 0, zIndex: 100, padding: '0.75rem 0' }}>
             <div className={styles.container} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ background: 'var(--primary)', color: 'white', padding: '6px', borderRadius: '8px', display: 'flex' }}>
-                        <ShieldCheck size={20} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <img 
+                        src="/securevote.png" 
+                        alt="SecureVote Logo" 
+                        style={{ height: '36px', width: 'auto', borderRadius: '6px', display: 'block' }} 
+                    />
+                    <div>
+                        <span style={{ fontWeight: 800, fontSize: '1.25rem', letterSpacing: '-0.02em', color: 'var(--text-main)', display: 'block' }}>
+                            Secure Voting Platform
+                        </span>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>
+                            {role === 'commissioner' ? 'Election Commissioner Portal' : 'Voter Portal'}
+                        </span>
                     </div>
-                    <span style={{ fontWeight: 800, fontSize: '1.25rem', letterSpacing: '-0.02em', color: 'var(--text-main)' }}>
-                        {role === 'commissioner' ? 'Election Commissioner Portal' : 'Voter Portal'}
-                    </span>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>

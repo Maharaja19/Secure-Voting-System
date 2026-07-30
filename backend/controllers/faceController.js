@@ -1,8 +1,10 @@
 const logger = require("../utils/logger");
 const Voter = require("../models/Voter");
+const Election = require("../models/Election");
 const axios = require("axios");
 const mongoose = require("mongoose");
 const { getUTCNow } = require("../utils/timeUtils");
+const { sendFaceRegistrationEmail } = require("../utils/emailService");
 
 // ⚠️ Fail-fast if ML service URL not set in production
 if (process.env.NODE_ENV === 'production' && !process.env.FACE_RECOGNITION_API_URL) {
@@ -530,6 +532,16 @@ const enrollFace = async (req, res) => {
             voter.photoUploaded = false; // Do NOT store the raw image
             
             await voter.save();
+
+            // Trigger Face Registration Successful email asynchronously
+            try {
+                const electionDetails = await Election.findById(voter.electionId);
+                sendFaceRegistrationEmail(voter.email, voter.name, electionDetails).catch(err => {
+                    logger.error("Failed sending face registration email asynchronously:", err);
+                });
+            } catch (emailErr) {
+                logger.error("Error looking up election for face registration email:", emailErr);
+            }
 
             res.status(200).json({
                 message: "Face registered successfully",

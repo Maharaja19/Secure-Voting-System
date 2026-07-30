@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face Registration Successful - Secure Voting Platform</title>
+</head>
+<body style="font-family: 'Segoe UI', Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 20px; color: #1e293b;">
+    <div style="max-width: 580px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);">
+        <!-- Header -->
+        <div style="background: linear-gradient(135deg, #166534 0%, #16a34a 100%); padding: 30px 25px; text-align: center; color: #ffffff;">
+            <div style="font-size: 36px; margin-bottom: 8px;">✓</div>
+            <h1 style="margin: 0; font-size: 22px; font-weight: 700;">Face Registration Successful</h1>
+            <p style="margin: 4px 0 0 0; font-size: 13px; color: #bbf7d0;">Biometric Enrollment Complete</p>
+            <div style="margin-top: 12px; display: inline-block; background: rgba(255, 255, 255, 0.2); backdrop-filter: blur(5px); padding: 4px 14px; border-radius: 15px; font-size: 12px; color: #ffffff;">
+                Organization: <strong>{{organizationName}}</strong>
+            </div>
+        </div>
+
+        <!-- Content -->
+        <div style="padding: 30px;">
+            <p style="font-size: 15px; color: #334155; margin-top: 0;">Hello <strong>{{voterName}}</strong>,</p>
+            <p style="font-size: 14px; color: #475569; line-height: 1.6;">
+                Your face profile has been successfully enrolled into the biometric security database.
+            </p>
+
+            <!-- Success Card -->
+            <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1px solid #bbf7d0; border-radius: 10px; padding: 20px; margin: 20px 0;">
+                <h3 style="margin: 0 0 10px 0; color: #166534; font-size: 15px; font-weight: 700;">Ready to Vote</h3>
+                <ul style="margin: 0; padding-left: 20px; color: #15803d; font-size: 13px; line-height: 1.7;">
+                    <li><strong>Biometric Profile Enrolled:</strong> Encrypted facial feature vector saved securely.</li>
+                    <li><strong>Status:</strong> Verification complete for all upcoming elections.</li>
+                    <li><strong>Next Steps:</strong> No action required until your election starts.</li>
+                </ul>
+            </div>
+
+            <p style="font-size: 13px; color: #64748b; line-height: 1.6;">
+                When an election begins, simply log in, enter your referral code, verify your OTP, and complete quick face verification at ballot check-in.
+            </p>
+
+            <!-- Action Button -->
+            <div style="text-align: center; margin: 25px 0 10px 0;">
+                <a href="{{portalUrl}}" style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%); color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 8px; font-weight: 700; font-size: 14px; display: inline-block;">
+                    Return to Voter Portal &rarr;
+                </a>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 15px; text-align: center; color: #94a3b8; font-size: 12px;">
+            <p style="margin: 0; font-weight: 600; color: #64748b;">Secure Voting Platform</p>
+            <p style="margin: 4px 0 0 0; font-size: 11px;">Powered by Open Secure Election Technology</p>
+        </div>
+    </div>
+</body>
+</html>
