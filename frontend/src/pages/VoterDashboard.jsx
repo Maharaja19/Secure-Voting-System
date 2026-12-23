@@ -31,7 +31,8 @@ const VoterDashboard = () => {
     const [faceExpired, setFaceExpired] = useState(false);
 
     // Active election wizard steps
-    const [wizardStep, setWizardStep] = useState(1);
+    // OTP is verified at login (OTP-first), so the wizard starts at face verification.
+    const [wizardStep, setWizardStep] = useState(2);
     
     // Webcam controls for enrollment and verification
     const webcamRef = useRef(null);
@@ -43,7 +44,8 @@ const VoterDashboard = () => {
     
     // Biometric verification states
     const [verifyingFace, setVerifyingFace] = useState(false);
-    const [verifyCountdown, setVerifyCountdown] = useState(null);
+    const [verifyCountdown] = useState(null);
+    const [livenessInstruction, setLivenessInstruction] = useState(null);
     const [verificationAttempts, setVerificationAttempts] = useState(0);
 
     // Check if user has already voted (view-only mode)
@@ -183,49 +185,47 @@ const VoterDashboard = () => {
     };
 
     // ── Verification camera handler ───────────────────────────────────────────
-    const handleVerifyFace = () => {
+    // Challenge-response liveness: the server issues a random action sequence;
+    // frames are captured while the voter follows each instruction.
+    const handleVerifyFace = async () => {
         if (verifyingFace) return;
-        setVerifyingFace(true);
-        let count = 3;
-        setVerifyCountdown(count);
-
-        const timer = setInterval(() => {
-            count -= 1;
-            setVerifyCountdown(count);
-            if (count === 0) {
-                clearInterval(timer);
-                setVerifyCountdown(null);
-                captureVerification();
-            }
-        }, 1000);
-    };
-
-    const captureVerification = async () => {
         if (!webcamRef.current) {
             toast.error('Camera not ready.');
-            setVerifyingFace(false);
             return;
         }
-
-        const imageSrc = webcamRef.current.getScreenshot();
-        if (!imageSrc) {
-            toast.error('Could not capture screenshot.');
-            setVerifyingFace(false);
-            return;
-        }
-
+        setVerifyingFace(true);
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         try {
-            const { data } = await api.post('/face/verify', { capturedImage: imageSrc });
+            const { data: challenge } = await api.post('/face/liveness-challenge');
+            const frames = [];
+            const capture = () => {
+                const frame = webcamRef.current && webcamRef.current.getScreenshot({ width: 320, height: 240 });
+                if (frame) frames.push(frame);
+            };
+
+            setLivenessInstruction('Look straight at the camera');
+            for (let i = 0; i < 4; i++) { capture(); await sleep(200); }
+            for (const instruction of challenge.instructions) {
+                setLivenessInstruction(instruction);
+                for (let i = 0; i < 8; i++) { capture(); await sleep(200); }
+            }
+            setLivenessInstruction('Processing…');
+
+            const { data } = await api.post('/face/verify-with-liveness', {
+                challengeId: challenge.challengeId,
+                capturedFrames: frames.slice(0, challenge.frames.max)
+            });
             if (data.verified) {
                 toast.success('Face verified successfully!');
                 setWizardStep(3); // Progress to Ballot Casting
             } else {
-                handleFailedVerifyAttempt(data.message || 'Face does not match. Please try again.');
+                handleFailedVerifyAttempt(data.message || 'Verification failed. Please try again.');
             }
         } catch (error) {
             const errMsg = error.response?.data?.message || 'Verification failed. Please try again.';
             handleFailedVerifyAttempt(errMsg);
         } finally {
+            setLivenessInstruction(null);
             setVerifyingFace(false);
         }
     };
@@ -245,7 +245,7 @@ const VoterDashboard = () => {
     const handleVote = async (e) => {
         e.preventDefault();
         const selectedPosts = Object.keys(selectedVotes);
-        if (selectedPosts.length === 0 || !otp) {
+        if (selectedPosts.length === 0) {
             toast.warning('Please select at least one candidate');
             return;
         }
@@ -277,7 +277,6 @@ const VoterDashboard = () => {
             await api.post('/election/batch-vote', {
                 electionId: user.electionId,
                 votes,
-                otp,
             });
             setShowOtpDisplay(false);
 
@@ -639,6 +638,11 @@ const VoterDashboard = () => {
                                                             <div className={`${styles.faceGuideOval} ${verifyingFace ? styles.faceGuideOvalActive : ''}`} />
                                                             {verifyCountdown !== null && (
                                                                 <div className={styles.countdownCircle}>{verifyCountdown}</div>
+                                                            )}
+                                                            {livenessInstruction && (
+                                                                <div className={styles.countdownCircle} style={{ width: 'auto', height: 'auto', padding: '0.75rem 1rem', borderRadius: '12px', fontSize: '1rem', maxWidth: '90%' }}>
+                                                                    {livenessInstruction}
+                                                                </div>
                                                             )}
                                                         </div>
                                                     </div>

@@ -2,7 +2,7 @@ const express = require("express");
 const passport = require("passport");
 const { generateToken } = require("../config/jwt");
 const authMiddleware = require("../middleware/authMiddleware");
-const { revokeToken, removeTokenFromUser } = require("../services/tokenRevocation");
+const { revokeToken } = require("../services/tokenRevocation");
 
 const router = express.Router();
 
@@ -18,46 +18,38 @@ router.get("/me", authMiddleware, async (req, res) => {
 ========================= */
 router.post("/logout", authMiddleware, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      const token = authHeader.split(" ")[1];
-      
-      // Remove token from user's active tokens
-      await removeTokenFromUser(token, req.user.userId);
-      
-      // Revoke the token
-      await revokeToken(token, 'logout');
-      
-      console.log(`User ${req.user.userId} logged out, token revoked`);
-    }
-
-    res.json({ 
+    // Denylist this token's jti until it would have expired (MongoDB; no Redis needed).
+    await revokeToken({ jti: req.user.jti, exp: req.user.exp, userId: req.user.userId }, "logout");
+    res.json({
       message: "Logged out successfully",
       success: true
     });
   } catch (error) {
-    console.error("Logout error:", error);
-    res.status(500).json({ 
+    console.error("Logout error:", error.message);
+    res.status(503).json({
       message: "Logout failed",
       success: false
     });
   }
 });
 
-const getClientUrl = (req) => {
+const isLocalRequest = (req) => {
+  if (process.env.NODE_ENV === "production") return false;
   const host = req.get("host") || "";
   const referer = req.get("referer") || req.get("origin") || "";
-  if (host.includes("localhost") || host.includes("127.0.0.1") || referer.includes("localhost") || referer.includes("127.0.0.1")) {
+  return host.includes("localhost") || host.includes("127.0.0.1") ||
+    referer.includes("localhost") || referer.includes("127.0.0.1");
+};
+
+const getClientUrl = (req) => {
+  if (isLocalRequest(req)) {
     return "http://localhost:3000";
   }
   return process.env.CLIENT_URL || "https://d3uiapcq065by7.cloudfront.net";
 };
 
 const getCallbackUrl = (req) => {
-  const host = req.get("host") || "";
-  const referer = req.get("referer") || req.get("origin") || "";
-  if (host.includes("localhost") || host.includes("127.0.0.1") || referer.includes("localhost") || referer.includes("127.0.0.1")) {
+  if (isLocalRequest(req)) {
     return "http://localhost:5000/api/auth/google/callback";
   }
   return process.env.GOOGLE_CALLBACK_URL || "https://d3uiapcq065by7.cloudfront.net/api/auth/google/callback";
@@ -90,7 +82,10 @@ router.get(
     passport.authenticate("google", {
       callbackURL,
       failureRedirect: `${clientUrl}/login/commissioner?error=google_failed`,
-      session: true
+      // The app authenticates API calls with the JWT. Not creating a persistent
+      // passport session removes a second, cookie-based credential that
+      // survived frontend logout.
+      session: false
     })(req, res, next);
   },
   (req, res) => {
@@ -98,15 +93,21 @@ router.get(
     const token = generateToken(req.user._id, "commissioner");
     const clientUrl = getClientUrl(req);
 
-    res.redirect(
-      `${clientUrl}/login/commissioner?token=${token}&user=${encodeURIComponent(
-        JSON.stringify({
-          id: req.user._id,
-          name: req.user.name,
-          email: req.user.email
-        })
-      )}`
-    );
+    // Deliver the token in the URL FRAGMENT, not the query string: fragments are
+    // not sent to servers, so the JWT does not reach CDN/nginx access logs or
+    // Referer headers. The frontend reads it and immediately clears the URL.
+    const fragment = new URLSearchParams({
+      token,
+      user: JSON.stringify({
+        id: req.user._id,
+        name: req.user.name,
+        email: req.user.email
+      })
+    }).toString();
+
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
+    res.redirect(`${clientUrl}/login/commissioner#${fragment}`);
   }
 );
 

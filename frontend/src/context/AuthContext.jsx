@@ -66,16 +66,12 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
+    // Step 1 (OTP-first): request a verification code. No token is issued here;
+    // the response is identical whether or not the e-mail is registered.
     const loginVoter = async (email, referralCode) => {
         try {
             const { data } = await api.post('/voter/login', { email, referralCode });
-            localStorage.setItem('token', data.token);
-            localStorage.setItem('role', data.role);
-            localStorage.setItem('user', JSON.stringify(data.user));
-            setToken(data.token);
-            setRole(data.role);
-            setUser(data.user);
-            return { success: true };
+            return { success: true, challengeId: data.challengeId, message: data.message };
         } catch (error) {
             return {
                 success: false,
@@ -84,7 +80,36 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    const logout = () => {
+    // Step 2: verify the code. The voter session token is issued only here.
+    const verifyVoterOtp = async (challengeId, otp) => {
+        try {
+            const { data } = await api.post('/voter/verify-otp', { challengeId, otp });
+            localStorage.setItem('token', data.token);
+            localStorage.setItem('role', data.role);
+            localStorage.setItem('user', JSON.stringify(data.user));
+            setToken(data.token);
+            setRole(data.role);
+            setUser(data.user);
+            return { success: true, user: data.user };
+        } catch (error) {
+            return {
+                success: false,
+                status: error.response?.status,
+                message: error.response?.data?.message || 'Verification failed'
+            };
+        }
+    };
+
+    const logout = async () => {
+        // Best-effort server-side revocation (effective when Redis is enabled);
+        // local credentials are cleared regardless of the outcome.
+        try {
+            if (localStorage.getItem('token')) {
+                await api.post('/auth/logout');
+            }
+        } catch {
+            // ignore: logout must always complete locally
+        }
         localStorage.removeItem('token');
         localStorage.removeItem('role');
         localStorage.removeItem('user');
@@ -103,6 +128,7 @@ export const AuthProvider = ({ children }) => {
             token,
             loginCommissioner,
             loginVoter,
+            verifyVoterOtp,
             logout,
             isAuthenticated,
             loading,

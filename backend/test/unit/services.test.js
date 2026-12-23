@@ -1,7 +1,6 @@
 const AuditLog = require('../../models/AuditLog');
 const { logAuditEvent } = require('../../services/auditService');
 const faceEncryption = require('../../services/encryptionService');
-const generalEncryption = require('../../security/encryptionService');
 const tokenRevocation = require('../../services/tokenRevocation');
 const jwt = require('jsonwebtoken');
 
@@ -42,7 +41,17 @@ describe('Services Unit Tests', () => {
 
   describe('Face Encoding Encryption Service', () => {
     beforeAll(() => {
-      process.env.FACE_ENCODING_ENCRYPTION_KEY = 'a'.repeat(32); // 32 chars
+      process.env.FACE_ENCODING_ENCRYPTION_KEY = 'ab'.repeat(32); // 64 hex chars = 32 bytes
+    });
+
+    test('should reject missing, short, non-hex and 32-character keys (no weak-key fallback)', () => {
+      const saved = process.env.FACE_ENCODING_ENCRYPTION_KEY;
+      for (const bad of ['', 'a', 'a'.repeat(32), 'g'.repeat(64), 'ab'.repeat(31), 'ab'.repeat(33)]) {
+        process.env.FACE_ENCODING_ENCRYPTION_KEY = bad;
+        expect(() => faceEncryption.encryptFaceEncoding(Array(128).fill(0.2))).toThrow();
+        expect(() => faceEncryption.assertEncryptionConfigured()).toThrow();
+      }
+      process.env.FACE_ENCODING_ENCRYPTION_KEY = saved;
     });
 
     test('should encrypt and decrypt face encoding correctly', () => {
@@ -63,35 +72,26 @@ describe('Services Unit Tests', () => {
     });
   });
 
-  describe('General Encryption Service', () => {
-    test('should encrypt and decrypt general text correctly', () => {
-      const plainText = 'sensitive roll number';
-      const encrypted = generalEncryption.encrypt(plainText);
-      expect(encrypted).toContain(':');
+  describe('Token Revocation Service (MongoDB jti denylist)', () => {
+    const RevokedToken = require('../../models/RevokedToken');
 
-      const decrypted = generalEncryption.decrypt(encrypted);
-      expect(decrypted).toBe(plainText);
+    test('should store only the jti and expiry, and report revocation', async () => {
+      const token = jwt.sign({ userId: 'user-123', role: 'voter' }, 'secret', { expiresIn: '1h', jwtid: 'jti-123' });
+      const payload = jwt.decode(token);
+      const upsert = jest.spyOn(RevokedToken, 'updateOne').mockResolvedValue({ acknowledged: true });
+      expect(await tokenRevocation.revokeToken(payload, 'logout')).toBe(true);
+      const [filter, update] = upsert.mock.calls[0];
+      expect(filter).toEqual({ jti: 'jti-123' });
+      expect(JSON.stringify(update)).not.toContain(token);
+      expect(update.$setOnInsert.expiresAt.getTime()).toBe(payload.exp * 1000);
+
+      jest.spyOn(RevokedToken, 'exists').mockResolvedValue({ _id: 'x' });
+      expect(await tokenRevocation.isTokenRevoked('jti-123')).toBe(true);
     });
 
-    test('should check if a string is encrypted', () => {
-      const plainText = 'normal string';
-      const encrypted = generalEncryption.encrypt(plainText);
-      expect(generalEncryption.isEncrypted(encrypted)).toBe(true);
-      expect(generalEncryption.isEncrypted(plainText)).toBe(false);
-    });
-  });
-
-  describe('Token Revocation Service', () => {
-    test('should revoke token and check status', async () => {
-      const token = jwt.sign({ userId: 'user-123', role: 'voter' }, 'secret', { expiresIn: '1h' });
-      
-      const success = await tokenRevocation.revokeToken(token, 'logout');
-      expect(success).toBe(true);
-
-      const isRevoked = await tokenRevocation.isTokenRevoked(token);
-      // Since we mocked redis.get to return null in the general mock,
-      // it would return false. But we verified the call was successful.
-      expect(typeof isRevoked).toBe('boolean');
+    test('should propagate lookup failures (callers fail closed)', async () => {
+      jest.spyOn(RevokedToken, 'exists').mockRejectedValue(new Error('db down'));
+      await expect(tokenRevocation.isTokenRevoked('jti-x')).rejects.toThrow('db down');
     });
   });
 });

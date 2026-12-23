@@ -1,4 +1,13 @@
 process.env.MONGO_URI = process.env.MONGO_TEST_URI || 'mongodb://127.0.0.1:27017/voting-test';
+// Biometric templates are always encrypted (Phase 1); tests need a synthetic key.
+// 64 hex chars (32 bytes), synthetic, test-only.
+process.env.FACE_ENCODING_ENCRYPTION_KEY = '5e'.repeat(32);
+// Never send real e-mail from tests.
+jest.mock('../../utils/emailService', () => ({
+    sendOTPEmail: jest.fn().mockResolvedValue(true),
+    sendRegistrationEmail: jest.fn().mockResolvedValue(true),
+    sendFaceRegistrationEmail: jest.fn().mockResolvedValue(true)
+}));
 const request = require('supertest');
 const mongoose = require('mongoose');
 const Voter = require('../../models/Voter');
@@ -59,17 +68,9 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         });
 
         // Generate tokens
-        voterToken = jwt.sign(
-            { userId: testVoter._id, role: 'voter' },
-            process.env.JWT_SECRET || 'test-secret',
-            { expiresIn: '1h' }
-        );
+        voterToken = require('../../config/jwt').generateToken(testVoter._id, 'voter', { electionId: String(testElection._id), otpVerified: true });
 
-        commissionerToken = jwt.sign(
-            { userId: testElection.createdBy, role: 'commissioner' },
-            process.env.JWT_SECRET || 'test-secret',
-            { expiresIn: '1h' }
-        );
+        commissionerToken = require('../../config/jwt').generateToken(testElection.createdBy, 'commissioner');
     });
 
     afterAll(async () => {
@@ -79,18 +80,19 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         await mongoose.connection.close();
     });
 
-    describe('POST /api/face/verify - Basic Verification', () => {
-        it('should require captured image', async () => {
+    describe('POST /api/face/verify - single frame (no longer establishes verification)', () => {
+        it('should refuse single-frame verification without calling the ML service', async () => {
             const response = await request(app)
                 .post('/api/face/verify')
                 .set('Authorization', `Bearer ${voterToken}`)
-                .send({});
+                .send({ capturedImage: 'data:image/jpeg;base64,/9j/4AAQSkZJRg...' });
 
             expect(response.status).toBe(400);
-            expect(response.body.message).toContain('Captured image is required');
+            expect(response.body.requiresLiveness).toBe(true);
+            expect(response.body.verified).toBe(false);
         });
 
-        it('should fail for voter without face encoding', async () => {
+        it('should refuse a liveness challenge for a voter without a registered face', async () => {
             const voterWithoutEncoding = await Voter.create({
                 name: 'No Face Voter',
                 email: 'noface@example.com',
@@ -100,77 +102,63 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
                 electionId: testElection._id,
                 faceEncoding: null
             });
-
-            const noFaceToken = jwt.sign(
-                { userId: voterWithoutEncoding._id, role: 'voter' },
-                process.env.JWT_SECRET || 'test-secret',
-                { expiresIn: '1h' }
-            );
+            const noFaceToken = require('../../config/jwt').generateToken(voterWithoutEncoding._id, 'voter', { electionId: String(testElection._id), otpVerified: true });
 
             const response = await request(app)
-                .post('/api/face/verify')
-                .set('Authorization', `Bearer ${noFaceToken}`)
-                .send({
-                    capturedImage: 'data:image/jpeg;base64,/9j/4AAQSkZJRg...'
-                });
+                .post('/api/face/liveness-challenge')
+                .set('Authorization', `Bearer ${noFaceToken}`);
 
             expect(response.status).toBe(400);
             expect(response.body.message).toContain('Face registration required before voting.');
 
             await Voter.findByIdAndDelete(voterWithoutEncoding._id);
         });
-
-        it('should call face recognition API with liveness detection', async () => {
-            // Mock face recognition API call would go here
-            // For now, we test that the endpoint exists and validates input
-            const response = await request(app)
-                .post('/api/face/verify')
-                .set('Authorization', `Bearer ${voterToken}`)
-                .send({
-                    capturedImage: 'data:image/jpeg;base64,/9j/4AAQSkZJRg...',
-                    requireLiveness: true
-                });
-
-            // Will likely fail due to face API not running, but validates input
-            expect([400, 503]).toContain(response.status);
-        });
     });
 
-    describe('POST /api/face/verify-with-liveness - Enhanced Verification', () => {
-        it('should require at least 5 frames', async () => {
+    describe('POST /api/face/verify-with-liveness - Challenge-response verification', () => {
+        const registerFace = () => Voter.updateOne({ _id: testVoter._id }, { $set: { faceRegistered: true } });
+
+        it('should require a server-issued liveness challenge', async () => {
             const response = await request(app)
                 .post('/api/face/verify-with-liveness')
                 .set('Authorization', `Bearer ${voterToken}`)
-                .send({
-                    capturedFrames: ['frame1', 'frame2'] // Only 2 frames
-                });
+                .send({ capturedFrames: Array.from({ length: 12 }, (_, i) => `f${i}`) });
 
             expect(response.status).toBe(400);
-            expect(response.body.message).toContain('At least 5 captured frames');
+            expect(response.body.message).toContain('valid liveness challenge');
         });
 
-        it('should fail without captured frames array', async () => {
+        it('should require between 12 and 40 frames', async () => {
+            await registerFace();
+            const ch = await request(app).post('/api/face/liveness-challenge').set('Authorization', `Bearer ${voterToken}`);
+            expect(ch.status).toBe(200);
             const response = await request(app)
                 .post('/api/face/verify-with-liveness')
                 .set('Authorization', `Bearer ${voterToken}`)
-                .send({});
+                .send({ challengeId: ch.body.challengeId, capturedFrames: ['frame1', 'frame2'] });
 
             expect(response.status).toBe(400);
-            expect(response.body.message).toContain('At least 5 captured frames');
+            expect(response.body.message).toContain('Between 12 and 40 captured frames');
         });
 
-        it('should accept valid frame sequence', async () => {
-            const frames = Array(10).fill('data:image/jpeg;base64,/9j/4AAQSkZJRg...');
-            
-            const response = await request(app)
-                .post('/api/face/verify-with-liveness')
-                .set('Authorization', `Bearer ${voterToken}`)
-                .send({
-                    capturedFrames: frames
-                });
+        it('should fail closed (503) when the ML service is not configured', async () => {
+            await registerFace();
+            const saved = process.env.ML_SERVICE_TOKEN;
+            delete process.env.ML_SERVICE_TOKEN;
+            try {
+                const ch = await request(app).post('/api/face/liveness-challenge').set('Authorization', `Bearer ${voterToken}`);
+                const frames = Array.from({ length: 12 }, (_, i) => `data:image/jpeg;base64,INTEG${Date.now()}${i}`);
+                const response = await request(app)
+                    .post('/api/face/verify-with-liveness')
+                    .set('Authorization', `Bearer ${voterToken}`)
+                    .send({ challengeId: ch.body.challengeId, capturedFrames: frames });
 
-            // Will likely fail due to face API not running
-            expect([400, 503]).toContain(response.status);
+                expect(response.status).toBe(503);
+                const after = await Voter.findById(testVoter._id);
+                expect(after.faceVerified).toBe(false);
+            } finally {
+                if (saved !== undefined) process.env.ML_SERVICE_TOKEN = saved;
+            }
         });
     });
 
@@ -254,11 +242,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
                 faceVerified: false
             });
 
-            const noEncodingToken = jwt.sign(
-                { userId: voterNoEncoding._id, role: 'voter' },
-                process.env.JWT_SECRET || 'test-secret',
-                { expiresIn: '1h' }
-            );
+            const noEncodingToken = require('../../config/jwt').generateToken(voterNoEncoding._id, 'voter', { electionId: String(testElection._id), otpVerified: true });
 
             const response = await request(app)
                 .post('/api/election/vote')
@@ -296,11 +280,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
                 faceVerified: false
             });
 
-            const notVerifiedToken = jwt.sign(
-                { userId: voterNotVerified._id, role: 'voter' },
-                process.env.JWT_SECRET || 'test-secret',
-                { expiresIn: '1h' }
-            );
+            const notVerifiedToken = require('../../config/jwt').generateToken(voterNotVerified._id, 'voter', { electionId: String(testElection._id), otpVerified: true });
 
             const response = await request(app)
                 .post('/api/election/vote')
@@ -339,11 +319,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
                 faceVerificationExpiry: new Date(Date.now() + 1800000)
             });
 
-            const verifiedToken = jwt.sign(
-                { userId: verifiedVoter._id, role: 'voter' },
-                process.env.JWT_SECRET || 'test-secret',
-                { expiresIn: '1h' }
-            );
+            const verifiedToken = require('../../config/jwt').generateToken(verifiedVoter._id, 'voter', { electionId: String(testElection._id), otpVerified: true });
 
             const response = await request(app)
                 .post('/api/election/vote')
@@ -393,7 +369,8 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
         it('should require image', async () => {
             const response = await request(app)
                 .post('/api/face/generate-encoding')
-                .set('Authorization', `Bearer ${voterToken}`)
+                // Commissioner-only endpoint since Phase 1 (voters receive 403).
+                .set('Authorization', `Bearer ${commissionerToken}`)
                 .send({});
 
             expect(response.status).toBe(400);
@@ -424,11 +401,7 @@ describe('Face Recognition with Liveness Detection Integration Tests', () => {
                 faceRegistered: true
             });
 
-            const regToken = jwt.sign(
-                { userId: registeredVoter._id, role: 'voter' },
-                process.env.JWT_SECRET || 'test-secret',
-                { expiresIn: '1h' }
-            );
+            const regToken = require('../../config/jwt').generateToken(registeredVoter._id, 'voter', { electionId: String(testElection._id), otpVerified: true });
 
             const response = await request(app)
                 .post('/api/face/enroll')

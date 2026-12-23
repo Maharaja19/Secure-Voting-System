@@ -5,7 +5,6 @@ import { toast } from 'react-toastify';
 import styles from '../styles/Election.module.css';
 import { formatISTDateTime, getElectionStatusFromDates } from '../utils/timeUtilsFrontend';
 
-const BACKEND_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '' : 'http://localhost:5000');
 
 const ElectionReports = () => {
     const [elections, setElections] = useState([]);
@@ -42,22 +41,10 @@ const ElectionReports = () => {
         return () => clearInterval(interval);
     }, [elections, fetchElections]);
 
-    const handleDownloadReport = (election) => {
-        if (!election.reportPath) {
-            toast.warn('Report is still being generated. Please try again in a few moments.');
-            return;
-        }
-        // reportPath is like "/reports/election_xxx_yyy.pdf" — serve via backend static route
-        const url = `${BACKEND_URL}${election.reportPath}`;
-        const link = document.createElement('a');
-        link.href = url;
-        const fileName = election.reportPath.split('/').pop();
-        link.setAttribute('download', fileName || `election_report_${election._id}.pdf`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        toast.success('Report download started!');
-    };
+    // Reports contain voter information and are no longer served from a public
+    // static path; they are always downloaded through the owner-only,
+    // authenticated GET /api/election/:id/report endpoint.
+    const handleDownloadReport = (election) => handleFallbackDownload(election._id);
 
     const handleFallbackDownload = async (electionId) => {
         // On-demand streaming fallback if auto-generated file is not ready
@@ -138,7 +125,7 @@ const ElectionReports = () => {
                         {elections.map((election) => {
                             const status = getElectionStatus(election);
                             const isPublished = status.status === 'RESULT_PUBLISHED';
-                            const hasReport = isPublished && election.reportGenerated && election.reportPath;
+                            const hasReport = isPublished && election.reportGenerated;
                             const pendingReport = isPublished && !election.reportGenerated;
 
                             return (

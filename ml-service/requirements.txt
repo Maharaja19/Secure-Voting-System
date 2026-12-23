@@ -1,7 +1,13 @@
 # Face Recognition Service Dependencies
+# Target: Python 3.11 (Windows win_amd64 and Linux x86_64). Install into this
+# service's OWN virtualenv. Use with constraints.txt for fully pinned transitive deps:
+#   python -m pip install -r requirements.txt -c constraints.txt
 
 # Core face recognition library (uses dlib)
 face_recognition==1.3.0
+# dlib ships only as source: building it needs CMake and a C++ compiler
+# (MSVC Build Tools on Windows; build-essential + cmake on Linux).
+dlib==20.0.1
 
 # Web framework
 Flask==2.3.3
@@ -11,10 +17,17 @@ flask-cors==4.0.0
 Pillow>=9.0.0
 numpy==1.24.3
 
-# Liveness detection with MediaPipe Face Mesh
-mediapipe==0.10.7
-opencv-python==4.8.1.78
+# Liveness detection with MediaPipe Face Mesh (legacy mp.solutions API).
+# 0.10.7 is no longer published on PyPI; 0.10.21 is the newest release that still
+# ships mp.solutions.face_mesh with wheels for both cp311-win_amd64 and Linux x86_64.
+mediapipe==0.10.21
+# mediapipe 0.10.21 requires protobuf>=4.25.3,<5. protobuf 5.x (e.g. pulled in by
+# unrelated Google SDKs in a shared interpreter) must not be used.
+protobuf==4.25.8
+# Exactly ONE OpenCV distribution: mediapipe depends on opencv-contrib-python, which
+# is a superset of opencv-python. Installing both makes cv2 depend on install order.
+opencv-contrib-python==4.11.0.86
 scipy==1.11.1
 
-# Production WSGI server (optional, for production deployment)
+# Production WSGI server (optional, for production deployment; Linux only at runtime)
 gunicorn==21.2.0

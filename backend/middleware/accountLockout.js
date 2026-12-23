@@ -39,7 +39,7 @@ const recordFailedAttempt = async (user) => {
     user.accountLocked = true;
     user.accountLockedUntil = new Date(Date.now() + LOCKOUT_DURATION_MINUTES * 60 * 1000);
     
-    console.error(`Account locked for ${user.email}: ${user.failedLoginAttempts} failed attempts`);
+    console.error(`Account locked for user ${user._id}: ${user.failedLoginAttempts} failed attempts`);
   }
 
   await user.save();
@@ -55,7 +55,7 @@ const resetFailedAttempts = async (user) => {
     user.accountLockedUntil = null;
     await user.save();
     
-    console.log(`Failed attempts reset for ${user.email}`);
+    console.log(`Failed attempts reset for user ${user._id}`);
   }
 };
 

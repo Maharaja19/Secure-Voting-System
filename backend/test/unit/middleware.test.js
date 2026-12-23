@@ -18,13 +18,19 @@ jest.mock('../../models/Voter');
 jest.mock('../../models/Election');
 jest.mock('../../config/jwt', () => ({
   verifyToken: jest.fn().mockImplementation((token) => {
-    if (token === 'valid-token') return { userId: 'voter-id-123', role: 'voter' };
+    if (token === 'valid-token') return { userId: 'voter-id-123', role: 'voter', jti: 'jti-valid', otpVerified: true };
+    if (token === 'revoked-token') return { userId: 'voter-id-123', role: 'voter', jti: 'jti-revoked', otpVerified: true };
+    if (token === 'pre-otp-token') return { userId: 'voter-id-123', role: 'voter', jti: 'jti-preotp' };
+    if (token === 'no-jti-token') return { userId: 'voter-id-123', role: 'voter', otpVerified: true };
+    if (token === 'db-down-token') return { userId: 'voter-id-123', role: 'voter', jti: 'jti-dbdown', otpVerified: true };
     return null;
   })
 }));
 jest.mock('../../services/tokenRevocation', () => ({
-  isTokenRevoked: jest.fn().mockImplementation(async (token) => token === 'revoked-token'),
-  trackToken: jest.fn().mockResolvedValue(true)
+  isTokenRevoked: jest.fn().mockImplementation(async (jti) => {
+    if (jti === 'jti-dbdown') throw new Error('db down');
+    return jti === 'jti-revoked';
+  })
 }));
 jest.mock('../../cache/redisClient', () => {
   const mockRedis = {
@@ -81,6 +87,31 @@ describe('Middleware Unit Tests', () => {
       await authMiddleware(req, res, next);
       expect(res.status).toHaveBeenCalledWith(401);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ tokenRevoked: true }));
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    test('should reject tokens without a jti and voter tokens not issued after OTP', async () => {
+      for (const t of ['no-jti-token', 'pre-otp-token']) {
+        res.status.mockClear(); next.mockClear();
+        req.headers.authorization = `Bearer ${t}`;
+        await authMiddleware(req, res, next);
+        expect(res.status).toHaveBeenCalledWith(401);
+        expect(next).not.toHaveBeenCalled();
+      }
+    });
+
+    test('should fail closed (503) when the revocation check is unavailable', async () => {
+      req.headers.authorization = 'Bearer db-down-token';
+      await authMiddleware(req, res, next);
+      expect(res.status).toHaveBeenCalledWith(503);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    test('should not accept a session user without a bearer token', async () => {
+      req.user = { _id: 'session-user' };
+      await authMiddleware(req, res, next);
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(next).not.toHaveBeenCalled();
     });
   });
 
@@ -127,26 +158,28 @@ describe('Middleware Unit Tests', () => {
       expect(res.status).toHaveBeenCalledWith(400);
     });
 
-    test('should validate correct otp using bcrypt', async () => {
-      req.body.otp = '123456';
-      req.body.electionId = new mongoose.Types.ObjectId().toString();
-      req.user = { userId: new mongoose.Types.ObjectId().toString() };
-
-      const hashedOtp = await bcrypt.hash('123456', 10);
-      const mockVoter = {
-        _id: req.user.userId,
-        electionId: req.body.electionId,
-        otp: hashedOtp,
-        otpExpiry: new Date(Date.now() + 600000),
-        otpUsed: false
-      };
-      Voter.findOne.mockReturnValue({
-        select: jest.fn().mockResolvedValue(mockVoter)
-      });
+    test('should attach the election-scoped voter for a session bound to that election', async () => {
+      const electionId = new mongoose.Types.ObjectId().toString();
+      req.body.electionId = electionId;
+      req.user = { userId: new mongoose.Types.ObjectId().toString(), role: 'voter', electionId };
+      const mockVoter = { _id: req.user.userId, electionId };
+      Voter.findOne.mockReturnValue({ select: jest.fn().mockResolvedValue(mockVoter) });
 
       await otpMiddleware(req, res, next);
       expect(next).toHaveBeenCalled();
-      expect(req.voter).toBeDefined();
+      expect(req.voter).toBe(mockVoter);
+      // The lookup is scoped to BOTH the voter and the requested election.
+      expect(Voter.findOne.mock.calls[0][0]).toEqual(expect.objectContaining({ _id: expect.anything(), electionId: expect.anything() }));
+    });
+
+    test('should reject (403) a request for an election other than the session election', async () => {
+      req.body.electionId = new mongoose.Types.ObjectId().toString();
+      req.user = { userId: new mongoose.Types.ObjectId().toString(), role: 'voter', electionId: new mongoose.Types.ObjectId().toString() };
+      Voter.findOne.mockClear();
+      await otpMiddleware(req, res, next);
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(next).not.toHaveBeenCalled();
+      expect(Voter.findOne).not.toHaveBeenCalled();
     });
   });
 

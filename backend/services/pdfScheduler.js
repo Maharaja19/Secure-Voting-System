@@ -1,7 +1,9 @@
 const logger = require("../utils/logger");
 const Election = require("../models/Election");
 const Voter = require("../models/Voter");
-const Vote = require("../models/Vote");
+const Vote = require("../models/Vote"); // legacy (pre-migration) participation source
+const VoterParticipation = require("../models/VoterParticipation");
+const { tallyResults, countVotesCast } = require("./ballotService");
 const PDFDocument = require("pdfkit");
 const fs = require("fs");
 const path = require("path");
@@ -113,13 +115,10 @@ const generateReportForElection = async (election) => {
         const totalVoters = await Voter.countDocuments({ electionId: election._id });
         
         // Get total votes cast using Vote collection as source of truth
-        const totalVotes = await Vote.countDocuments({ electionId: election._id });
+        const totalVotes = await countVotesCast(election._id);
         
         // Calculate votes per candidate from Vote collection
-        const voteCounts = await Vote.aggregate([
-            { $match: { electionId: election._id } },
-            { $group: { _id: { post: "$post", candidate: "$candidate" }, count: { $sum: 1 } } }
-        ]);
+        const voteCounts = await tallyResults(election._id);
         
         // Update election candidate counts based on Vote collection for accuracy
         for (const voteCount of voteCounts) {
@@ -218,10 +217,14 @@ const sendResultsEmails = async (election) => {
         const totalVoters = voters.length;
         
         // Get total votes cast using Vote collection as source of truth
-        const totalVotes = await Vote.countDocuments({ electionId: election._id });
+        const totalVotes = await countVotesCast(election._id);
         
         // Calculate distinct voters from Vote collection
-        const distinctVoters = await Vote.distinct('voterId', { electionId: election._id });
+        const [participantIds, legacyVoterIds] = await Promise.all([
+            VoterParticipation.distinct('voterId', { electionId: election._id }),
+            Vote.distinct('voterId', { electionId: election._id })
+        ]);
+        const distinctVoters = [...new Set([...participantIds, ...legacyVoterIds].map(String))];
         
         const turnoutPercentage = totalVoters > 0 
             ? ((distinctVoters.length / totalVoters) * 100).toFixed(2) 

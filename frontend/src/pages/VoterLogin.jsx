@@ -2,36 +2,58 @@ import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { GraduationCap, ArrowRight, Mail, Key } from 'lucide-react';
+import { GraduationCap, ArrowRight, Mail, Key, ShieldCheck } from 'lucide-react';
 import { motion } from 'framer-motion';
 import styles from '../styles/Auth.module.css';
 
 const VoterLogin = () => {
     const [email, setEmail] = useState('');
     const [referralCode, setReferralCode] = useState('');
-    const { loginVoter } = useAuth();
+    // OTP-first: step 2 state (challenge from /voter/login, code from e-mail)
+    const [challengeId, setChallengeId] = useState(null);
+    const [otp, setOtp] = useState('');
+    const { loginVoter, verifyVoterOtp } = useAuth();
     const navigate = useNavigate();
     const [isLoading, setIsLoading] = useState(false);
 
+    // Step 1: request a code. The response is generic by design.
     const handleSubmit = async (e) => {
         e.preventDefault();
         setIsLoading(true);
         const result = await loginVoter(email, referralCode);
         if (result.success) {
-            // Check if user has already voted (view-only mode)
-            const userData = JSON.parse(localStorage.getItem('user'));
-            if (userData && userData.allowViewOnly) {
-                toast.info('View-only access enabled. You have already voted in this election.');
-                // Navigate directly to election details page instead of dashboard
-                navigate(`/election/${userData.electionId}`);
-            } else {
-                toast.success('Login Successful!');
-                navigate('/dashboard/voter');
-            }
+            setChallengeId(result.challengeId);
+            setOtp('');
+            toast.info(result.message);
         } else {
             toast.error(result.message);
         }
         setIsLoading(false);
+    };
+
+    // Step 2: verify the code; only now is a session created.
+    const handleVerify = async (e) => {
+        e.preventDefault();
+        if (!/^\d{6}$/.test(otp)) {
+            toast.warning('Please enter the 6-digit code from your email');
+            return;
+        }
+        setIsLoading(true);
+        const result = await verifyVoterOtp(challengeId, otp);
+        setIsLoading(false);
+        if (!result.success) {
+            toast.error(result.message);
+            return;
+        }
+        if (result.user && result.user.allowViewOnly) {
+            toast.info(result.user.alreadyVoted
+                ? 'View-only access enabled. You have already voted in this election.'
+                : 'View-only access: voting is not open right now.');
+            navigate(`/election/${result.user.electionId}`);
+        } else {
+            toast.success('Login Successful!');
+            navigate('/dashboard/voter');
+        }
     };
 
     return (
@@ -50,10 +72,48 @@ const VoterLogin = () => {
                     <p className={styles.subtitle}>Secure access to your voting portal</p>
                 <div className={styles.infoBox} style={{ background: '#f0f9ff', border: '1px solid #bae6fd', color: '#0369a1', padding: '12px', borderRadius: '8px', marginBottom: '16px', fontSize: '0.9rem' }}>
                     <p style={{ margin: '0 0 8px 0' }}><strong>Already voted?</strong> Log in with your credentials to view election details and results.</p>
-                    <p style={{ margin: '0' }}>OTP is only required for first-time voting.</p>
+                    <p style={{ margin: '0' }}>A one-time verification code is emailed for every login.</p>
                 </div>
                 </div>
 
+                {challengeId ? (
+                <form onSubmit={handleVerify} className={styles.form}>
+                    <div className={styles.inputGroup}>
+                        <label className={styles.label}>
+                            <ShieldCheck size={16} /> Verification Code
+                        </label>
+                        <input
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={6}
+                            className={styles.input}
+                            value={otp}
+                            onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                            required
+                            placeholder="6-digit code"
+                            disabled={isLoading}
+                        />
+                    </div>
+                    <button
+                        type="submit"
+                        className="btn btn-primary btn-large"
+                        disabled={isLoading}
+                        style={{ width: '100%', marginTop: 'var(--spacing-md)' }}
+                    >
+                        {isLoading ? <span className="spinner"></span> : 'Verify & Continue'}
+                    </button>
+                    <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={isLoading}
+                        onClick={() => { setChallengeId(null); setOtp(''); }}
+                        style={{ width: '100%', marginTop: 'var(--spacing-sm)' }}
+                    >
+                        Use a different email / request a new code
+                    </button>
+                </form>
+                ) : (
                 <form onSubmit={handleSubmit} className={styles.form}>
                     <div className={styles.inputGroup}>
                         <label className={styles.label}>
@@ -101,6 +161,7 @@ const VoterLogin = () => {
                         )}
                     </button>
                 </form>
+                )}
 
                 <div className={styles.footer}>
                     <Link to="/" className={styles.backLink}>

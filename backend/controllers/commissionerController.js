@@ -100,12 +100,14 @@ const uploadExcel = async (req, res) => {
             });
         }
 
-        // Check if election exists
-        const election = await Election.findById(electionId);
+        // Election must exist AND be owned by the authenticated commissioner.
+        // A foreign election is reported exactly like a missing one (no existence oracle),
+        // and nothing is parsed or written before this check passes.
+        const election = await Election.findOne({ _id: electionId, createdBy: req.user.userId });
         if (!election) {
-            return res.status(404).json({ 
+            return res.status(404).json({
                 message: "Election not found",
-                hint: "The selected election does not exist. Please refresh and try again."
+                hint: "The selected election does not exist or you don't have permission to manage it. Please refresh and try again."
             });
         }
 
@@ -129,8 +131,19 @@ const uploadExcel = async (req, res) => {
             });
         }
 
-        // Parse Excel
-        const votersData = parseExcel(req.file.buffer);
+        // Parse Excel (malformed files are a client error, not a server error)
+        let votersData;
+        try {
+            votersData = parseExcel(req.file.buffer);
+        } catch (parseError) {
+            return res.status(400).json({
+                message: "Unable to read the Excel file",
+                hint: "Please upload a valid Excel file (.xlsx or .xls format)"
+            });
+        }
+        if (!Array.isArray(votersData)) {
+            return res.status(400).json({ message: "Unable to read the Excel file" });
+        }
 
         let savedCount = 0;
         let emailErrors = 0;
@@ -176,7 +189,7 @@ const uploadExcel = async (req, res) => {
                 if (!Phone) missing.push("Phone");
                 const reason = `Missing required field(s): ${missing.join(', ')}`;
                 skippedDetails.push({ row: `Row ${rowIndex}`, reason });
-                console.log(`[Excel Upload] Row ${rowIndex} Skipped - ${reason}`);
+                console.log(`[Excel Upload] Row ${rowIndex} skipped`);
                 continue;
             }
 
@@ -187,7 +200,7 @@ const uploadExcel = async (req, res) => {
                 skippedCount++;
                 const reason = `Email domain (@${domain}) does not match allowed domain (@${election.allowedDomain})`;
                 skippedDetails.push({ row: `Row ${rowIndex}`, reason });
-                console.log(`[Excel Upload] Row ${rowIndex} Skipped - ${reason}`);
+                console.log(`[Excel Upload] Row ${rowIndex} skipped`);
                 continue;
             }
 
@@ -200,7 +213,7 @@ const uploadExcel = async (req, res) => {
                 skippedCount++;
                 const reason = `Voter with email '${Email}' already exists for this election`;
                 skippedDetails.push({ row: `Row ${rowIndex}`, reason });
-                console.log(`[Excel Upload] Row ${rowIndex} Skipped - ${reason}`);
+                console.log(`[Excel Upload] Row ${rowIndex} skipped`);
                 continue;
             }
 
@@ -238,7 +251,7 @@ const uploadExcel = async (req, res) => {
                 try {
                     await sendRegistrationEmail(Email, election.referralCode, Name, electionDetails);
                 } catch (emailError) {
-                    console.error("Failed to send registration email to", Email, ":", emailError.message);
+                    console.error(`Failed to send registration email for row ${rowIndex}:`, emailError.message);
                     emailErrors++;
                 }
             }
@@ -249,7 +262,7 @@ const uploadExcel = async (req, res) => {
                     try {
                         await sendOTPSMS(Phone, election.referralCode, Name, electionDetails);
                     } catch (smsError) {
-                        console.error("Failed to send SMS to", Phone, ":", smsError.message);
+                        console.error(`Failed to send SMS for row ${rowIndex}:`, smsError.message);
                         smsErrors++;
                     }
                 } else {

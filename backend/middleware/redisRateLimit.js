@@ -1,152 +1,206 @@
 /**
- * Redis-based Rate Limiting Middleware
- * Provides distributed rate limiting for critical APIs
+ * Rate Limiting Middleware
+ *
+ * Two storage modes:
+ *   - Redis (REDIS_ENABLED=true and connected): counters are shared by every
+ *     backend instance. INCR is performed first and the result compared to the
+ *     limit, so concurrent requests cannot overshoot the limit.
+ *   - In-memory (default, or when Redis is unavailable/erroring): counters live
+ *     in this Node.js process. Limits are exact for a single instance (the
+ *     current PM2 config runs one fork-mode instance) but are per-process if the
+ *     backend is ever scaled horizontally, and reset on restart.
+ *
+ * Rate limiting is a throttle, not the primary brute-force control. OTP guessing
+ * is bounded independently by the persistent per-voter attempt counter in
+ * services/otpVerification.js, which works in both modes and on every route.
  */
 
 const { getRedisClient } = require('../cache/redisClient');
 
+const MINUTE = 60 * 1000;
+
 /**
- * Rate limit configuration for different endpoints
+ * Rate limit configuration for different endpoints.
+ * Limits are sized for campus elections where many voters share one NAT IP.
  */
 const RATE_LIMITS = {
-  // Login endpoints - stricter limits
+  // Generic login bucket (kept for backward compatibility)
   login: {
-    windowMs: 15 * 60 * 1000, // 15 minutes
+    windowMs: 15 * MINUTE,
     maxRequests: 5,
     message: 'Too many login attempts. Please try again later.'
   },
-  // OTP generation - very strict
+  // Voter login per client IP (generous: shared campus NAT)
+  voterLoginIp: {
+    windowMs: 15 * MINUTE,
+    maxRequests: 100,
+    message: 'Too many login attempts from this network. Please try again later.'
+  },
+  // Voter login per (email, election code): each success e-mails a new OTP
+  voterLoginAccount: {
+    windowMs: 15 * MINUTE,
+    maxRequests: 5,
+    message: 'Too many login attempts. Please try again later.'
+  },
+  // OTP generation (kept for backward compatibility)
   otp: {
-    windowMs: 15 * 60 * 1000, // 15 minutes
+    windowMs: 15 * MINUTE,
     maxRequests: 3,
     message: 'Too many OTP requests. Please try again later.'
   },
+  // Unauthenticated OTP verification per client IP (campus NAT friendly)
+  voterOtpIp: {
+    windowMs: 15 * MINUTE,
+    maxRequests: 200,
+    message: 'Too many verification attempts from this network. Please try again later.'
+  },
+  // OTP verification requests per authenticated voter (throttle only;
+  // guesses are hard-capped by the persistent OTP attempt counter)
+  otpVerify: {
+    windowMs: 15 * MINUTE,
+    maxRequests: 20,
+    message: 'Too many OTP verification requests. Please try again later.'
+  },
   // Voting - moderate limits
   vote: {
-    windowMs: 60 * 60 * 1000, // 1 hour
+    windowMs: 60 * MINUTE,
     maxRequests: 100,
     message: 'Too many voting requests. Please try again later.'
   },
-  // Face verification - strict limits
+  // Face verification / self-enrollment per voter
   face: {
-    windowMs: 15 * 60 * 1000, // 15 minutes
+    windowMs: 15 * MINUTE,
     maxRequests: 10,
     message: 'Too many face verification attempts. Please try again later.'
   },
+  // Commissioner face enrollment (bulk registration of many voters)
+  faceAdmin: {
+    windowMs: 15 * MINUTE,
+    maxRequests: 300,
+    message: 'Too many face enrollment requests. Please try again later.'
+  },
   // General API limits
   general: {
-    windowMs: 15 * 60 * 1000, // 15 minutes
+    windowMs: 15 * MINUTE,
     maxRequests: 100,
     message: 'Too many requests. Please try again later.'
   }
 };
 
+/* ---------------------------- in-memory store ---------------------------- */
+
+const MAX_MEMORY_KEYS = 100000;
+const memoryStore = new Map(); // key -> { count, resetAt }
+
+const memoryIncrement = (key, windowMs) => {
+  const now = Date.now();
+  let entry = memoryStore.get(key);
+  if (!entry || entry.resetAt <= now) {
+    if (!entry && memoryStore.size >= MAX_MEMORY_KEYS) {
+      pruneMemoryStore(now);
+    }
+    entry = { count: 0, resetAt: now + windowMs };
+    memoryStore.set(key, entry);
+  }
+  entry.count += 1;
+  return { count: entry.count, ttlSeconds: Math.max(0, Math.ceil((entry.resetAt - now) / 1000)) };
+};
+
+const pruneMemoryStore = (now = Date.now()) => {
+  for (const [key, entry] of memoryStore) {
+    if (entry.resetAt <= now) memoryStore.delete(key);
+  }
+  // Still full (sustained flood of distinct keys): drop oldest entries.
+  if (memoryStore.size >= MAX_MEMORY_KEYS) {
+    const excess = memoryStore.size - MAX_MEMORY_KEYS + 1000;
+    let i = 0;
+    for (const key of memoryStore.keys()) {
+      if (i++ >= excess) break;
+      memoryStore.delete(key);
+    }
+  }
+};
+
+const cleanupTimer = setInterval(() => pruneMemoryStore(), 5 * MINUTE);
+if (cleanupTimer.unref) cleanupTimer.unref();
+
+/* ------------------------------- helpers -------------------------------- */
+
+const getRateLimitKey = (identifier, endpoint) => `rate_limit:${endpoint}:${identifier}`;
+
+const redisIncrement = async (redis, key, windowMs) => {
+  const count = await redis.incr(key);
+  if (count === 1) {
+    await redis.expire(key, Math.ceil(windowMs / 1000));
+  }
+  let ttl = await redis.ttl(key);
+  if (ttl < 0) {
+    // Key without expiry (e.g. expire failed earlier): repair it.
+    await redis.expire(key, Math.ceil(windowMs / 1000));
+    ttl = Math.ceil(windowMs / 1000);
+  }
+  return { count, ttlSeconds: ttl };
+};
+
 /**
- * Get Redis client or null if not available
+ * Count one request for (identifier, endpoint) and report whether it is allowed.
  */
-const getRedis = () => {
+const checkRateLimit = async (identifier, endpoint, config = RATE_LIMITS[endpoint] || RATE_LIMITS.general) => {
+  const key = getRateLimitKey(identifier, endpoint);
+  let counted;
+  let store = 'memory';
+
   const redis = getRedisClient();
-  if (!redis) {
-    console.warn('Redis not available for rate limiting');
+  if (redis) {
+    try {
+      counted = await redisIncrement(redis, key, config.windowMs);
+      store = 'redis';
+    } catch (error) {
+      console.warn(`Rate limit: Redis error (${error.message}); using in-memory store`);
+    }
   }
-  return redis;
-};
-
-/**
- * Generate rate limit key
- */
-const getRateLimitKey = (identifier, endpoint) => {
-  return `rate_limit:${endpoint}:${identifier}`;
-};
-
-/**
- * Check rate limit
- */
-const checkRateLimit = async (identifier, endpoint, config) => {
-  try {
-    const redis = getRedis();
-    
-    // If Redis is not available, skip rate limiting in development
-    // In production, this should fail closed
-    if (!redis) {
-      if (process.env.NODE_ENV === 'production') {
-        return { allowed: false, message: 'Rate limiting service unavailable' };
-      }
-      return { allowed: true, remaining: config.maxRequests };
-    }
-
-    const key = getRateLimitKey(identifier, endpoint);
-    
-    // Get current count
-    const current = await redis.get(key);
-    const count = current ? parseInt(current) : 0;
-
-    if (count >= config.maxRequests) {
-      const ttl = await redis.ttl(key);
-      return { 
-        allowed: false, 
-        remaining: 0,
-        resetTime: ttl,
-        message: config.message 
-      };
-    }
-
-    // Increment counter
-    const newCount = await redis.incr(key);
-    
-    // Set expiry on first request
-    if (newCount === 1) {
-      await redis.expire(key, config.windowMs / 1000);
-    }
-
-    const remaining = config.maxRequests - newCount;
-    const ttl = await redis.ttl(key);
-
-    return { 
-      allowed: true, 
-      remaining,
-      resetTime: ttl,
-      currentCount: newCount,
-      maxRequests: config.maxRequests
-    };
-
-  } catch (error) {
-    console.error('Rate limit check error:', error);
-    // Fail closed in production
-    if (process.env.NODE_ENV === 'production') {
-      return { allowed: false, message: 'Rate limiting service unavailable' };
-    }
-    return { allowed: true };
+  if (!counted) {
+    counted = memoryIncrement(key, config.windowMs);
   }
+
+  const allowed = counted.count <= config.maxRequests;
+  return {
+    allowed,
+    remaining: Math.max(0, config.maxRequests - counted.count),
+    resetTime: counted.ttlSeconds,
+    currentCount: counted.count,
+    maxRequests: config.maxRequests,
+    store,
+    message: allowed ? undefined : config.message
+  };
 };
 
 /**
- * Rate limiting middleware factory
+ * Rate limiting middleware factory.
+ * options.keyGenerator(req) -> string|null lets a route choose its identifier
+ * (default: authenticated user id, else client IP).
  */
 const rateLimitMiddleware = (endpoint, options = {}) => {
   const config = options.config || RATE_LIMITS[endpoint] || RATE_LIMITS.general;
-  
+  const keyGenerator = options.keyGenerator ||
+    ((req) => (req.user && req.user.userId ? `user:${req.user.userId}` : `ip:${req.ip}`));
+
   return async (req, res, next) => {
     try {
-      // Get identifier (IP address or user ID)
-      const identifier = req.user?.userId || req.ip || req.connection.remoteAddress;
-      
+      const identifier = keyGenerator(req);
       if (!identifier) {
-        return next(); // No identifier, skip rate limiting
+        return next();
       }
 
-      // Check rate limit
       const result = await checkRateLimit(identifier, endpoint, config);
 
-      // Add rate limit headers
       res.setHeader('X-RateLimit-Limit', config.maxRequests);
-      res.setHeader('X-RateLimit-Remaining', result.remaining || 0);
-      if (result.resetTime !== undefined) {
-        res.setHeader('X-RateLimit-Reset', Math.floor(Date.now() / 1000) + result.resetTime);
-      }
+      res.setHeader('X-RateLimit-Remaining', result.remaining);
+      res.setHeader('X-RateLimit-Reset', Math.floor(Date.now() / 1000) + (result.resetTime || 0));
 
       if (!result.allowed) {
-        console.warn(`Rate limit exceeded for ${endpoint} by ${identifier}`);
+        res.setHeader('Retry-After', result.resetTime || Math.ceil(config.windowMs / 1000));
+        console.warn(`Rate limit exceeded for ${endpoint}`);
         return res.status(429).json({
           message: result.message || 'Too many requests',
           rateLimit: {
@@ -157,15 +211,11 @@ const rateLimitMiddleware = (endpoint, options = {}) => {
         });
       }
 
-      next();
-
+      return next();
     } catch (error) {
-      console.error('Rate limit middleware error:', error);
-      // Fail closed in production
-      if (process.env.NODE_ENV === 'production') {
-        return res.status(500).json({ message: 'Rate limiting service unavailable' });
-      }
-      next();
+      // checkRateLimit already falls back to memory; reaching here is a bug.
+      console.error('Rate limit middleware error:', error.message);
+      return res.status(500).json({ message: 'Rate limiting service unavailable' });
     }
   };
 };
@@ -174,59 +224,63 @@ const rateLimitMiddleware = (endpoint, options = {}) => {
  * Reset rate limit for a specific identifier
  */
 const resetRateLimit = async (identifier, endpoint) => {
-  try {
-    const redis = getRedis();
-    if (!redis) {
+  const key = getRateLimitKey(identifier, endpoint);
+  memoryStore.delete(key);
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      await redis.del(key);
+    } catch (error) {
+      console.error('Rate limit reset error:', error.message);
       return false;
     }
-
-    const key = getRateLimitKey(identifier, endpoint);
-    await redis.del(key);
-    
-    console.log(`Rate limit reset for ${endpoint} identifier ${identifier}`);
-    return true;
-
-  } catch (error) {
-    console.error('Rate limit reset error:', error);
-    return false;
   }
+  return true;
 };
 
 /**
- * Get current rate limit status
+ * Get current rate limit status (does not count a request)
  */
 const getRateLimitStatus = async (identifier, endpoint) => {
+  const config = RATE_LIMITS[endpoint] || RATE_LIMITS.general;
+  const key = getRateLimitKey(identifier, endpoint);
+  let currentCount = 0;
+  let resetTime = 0;
+  const redis = getRedisClient();
   try {
-    const redis = getRedis();
-    if (!redis) {
-      return null;
+    if (redis) {
+      const current = await redis.get(key);
+      currentCount = current ? parseInt(current, 10) : 0;
+      resetTime = await redis.ttl(key);
+    } else {
+      const entry = memoryStore.get(key);
+      if (entry && entry.resetAt > Date.now()) {
+        currentCount = entry.count;
+        resetTime = Math.ceil((entry.resetAt - Date.now()) / 1000);
+      }
     }
-
-    const key = getRateLimitKey(identifier, endpoint);
-    const current = await redis.get(key);
-    const ttl = await redis.ttl(key);
-
-    const config = RATE_LIMITS[endpoint] || RATE_LIMITS.general;
-
-    return {
-      endpoint,
-      identifier,
-      currentCount: current ? parseInt(current) : 0,
-      maxRequests: config.maxRequests,
-      remaining: config.maxRequests - (current ? parseInt(current) : 0),
-      resetTime: ttl
-    };
-
   } catch (error) {
-    console.error('Rate limit status error:', error);
+    console.error('Rate limit status error:', error.message);
     return null;
   }
+  return {
+    endpoint,
+    identifier,
+    currentCount,
+    maxRequests: config.maxRequests,
+    remaining: Math.max(0, config.maxRequests - currentCount),
+    resetTime
+  };
 };
+
+/** Test helper: clear the in-memory store. */
+const _resetMemoryStore = () => memoryStore.clear();
 
 module.exports = {
   rateLimitMiddleware,
   resetRateLimit,
   getRateLimitStatus,
   RATE_LIMITS,
-  checkRateLimit
+  checkRateLimit,
+  _resetMemoryStore
 };

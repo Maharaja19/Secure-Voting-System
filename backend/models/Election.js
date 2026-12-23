@@ -96,8 +96,8 @@ ElectionSchema.pre('save', function(next) {
 ElectionSchema.pre('findOneAndUpdate', function(next) {
     logger.debug(`\n[FORENSIC LOG - findOneAndUpdate] ELECTION WRITE DETECTED`);
     logger.debug(`Timestamp: ${new Date().toISOString()}`);
-    logger.debug(`Query: ${JSON.stringify(this.getQuery())}`);
-    logger.debug(`Update payload: ${JSON.stringify(this.getUpdate())}`);
+    logger.debug(`Query target: ${this.getQuery() && this.getQuery()._id ? this.getQuery()._id : '(filter)'}`);
+    logger.debug(`Update operators: ${Object.keys(this.getUpdate() || {}).join(',')}`);
     logger.debug(`Caller Stack:`, new Error().stack);
     logger.debug(`===================================\n`);
     next();
@@ -106,8 +106,8 @@ ElectionSchema.pre('findOneAndUpdate', function(next) {
 ElectionSchema.pre('updateOne', function(next) {
     logger.debug(`\n[FORENSIC LOG - updateOne] ELECTION WRITE DETECTED`);
     logger.debug(`Timestamp: ${new Date().toISOString()}`);
-    logger.debug(`Query: ${JSON.stringify(this.getQuery())}`);
-    logger.debug(`Update payload: ${JSON.stringify(this.getUpdate())}`);
+    logger.debug(`Query target: ${this.getQuery() && this.getQuery()._id ? this.getQuery()._id : '(filter)'}`);
+    logger.debug(`Update operators: ${Object.keys(this.getUpdate() || {}).join(',')}`);
     logger.debug(`Caller Stack:`, new Error().stack);
     logger.debug(`===================================\n`);
     next();
@@ -116,8 +116,8 @@ ElectionSchema.pre('updateOne', function(next) {
 ElectionSchema.pre('updateMany', function(next) {
     logger.debug(`\n[FORENSIC LOG - updateMany] ELECTION WRITE DETECTED`);
     logger.debug(`Timestamp: ${new Date().toISOString()}`);
-    logger.debug(`Query: ${JSON.stringify(this.getQuery())}`);
-    logger.debug(`Update payload: ${JSON.stringify(this.getUpdate())}`);
+    logger.debug(`Query target: ${this.getQuery() && this.getQuery()._id ? this.getQuery()._id : '(filter)'}`);
+    logger.debug(`Update operators: ${Object.keys(this.getUpdate() || {}).join(',')}`);
     logger.debug(`Caller Stack:`, new Error().stack);
     logger.debug(`===================================\n`);
     next();

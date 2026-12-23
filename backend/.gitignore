@@ -92,7 +92,10 @@ Thumbs.db
 *.db-journal
 
 # Environment specific files
-config/
+# NOTE: backend/config/ contains application source (db.js, jwt.js, passport.js)
+# and must NOT be ignored. Only local/secret variants are excluded.
+config/*.local.*
+config/*.secret.*
 secrets/
 
 # Temporary files

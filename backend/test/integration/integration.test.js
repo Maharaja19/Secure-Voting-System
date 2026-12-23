@@ -1,4 +1,10 @@
 process.env.MONGO_URI = process.env.MONGO_TEST_URI || 'mongodb://127.0.0.1:27017/voting-test';
+// Never send real e-mail from tests (backend/.env contains SMTP credentials).
+jest.mock('../../utils/emailService', () => ({
+  sendOTPEmail: jest.fn().mockResolvedValue(true),
+  sendRegistrationEmail: jest.fn().mockResolvedValue(true),
+  sendFaceRegistrationEmail: jest.fn().mockResolvedValue(true)
+}));
 const request = require('supertest');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
@@ -42,11 +48,8 @@ describe('API Integration Tests', () => {
       authMethod: 'local'
     });
 
-    commissionerToken = jwt.sign(
-      { userId: testCommissioner._id, role: 'commissioner' },
-      process.env.JWT_SECRET || 'test-secret',
-      { expiresIn: '1h' }
-    );
+    const { generateToken } = require('../../config/jwt');
+    commissionerToken = generateToken(testCommissioner._id, 'commissioner');
   }, 30000);
 
   afterAll(async () => {
@@ -66,13 +69,18 @@ describe('API Integration Tests', () => {
       expect(response.body.userId).toBe(testCommissioner._id.toString());
     });
 
-    test('POST /api/auth/logout - should log out successfully', async () => {
+    test('POST /api/auth/logout - should log out successfully and revoke that token', async () => {
+      // Separate session, so the shared token used by later tests stays valid.
+      const { generateToken } = require('../../config/jwt');
+      const sessionToken = generateToken(testCommissioner._id, 'commissioner');
       const response = await request(app)
         .post('/api/auth/logout')
-        .set('Authorization', `Bearer ${commissionerToken}`);
+        .set('Authorization', `Bearer ${sessionToken}`);
 
       expect(response.status).toBe(200);
       expect(response.body.success).toBe(true);
+      const after = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${sessionToken}`);
+      expect(after.status).toBe(401);
     });
   });
 
@@ -120,11 +128,9 @@ describe('API Integration Tests', () => {
         faceVerified: true
       });
 
-      voterToken = jwt.sign(
-        { userId: testVoter._id, role: 'voter' },
-        process.env.JWT_SECRET || 'test-secret',
-        { expiresIn: '1h' }
-      );
+      // Voter sessions exist only after OTP verification.
+      const { generateToken } = require('../../config/jwt');
+      voterToken = generateToken(testVoter._id, 'voter', { electionId: String(testElection._id), otpVerified: true });
 
       const response = await request(app)
         .get(`/api/voters/${testElection._id}`)
@@ -135,43 +141,45 @@ describe('API Integration Tests', () => {
   });
 
   describe('Voting flow APIs', () => {
-    test('POST /api/election/vote - should prevent voting with invalid OTP', async () => {
+    test('POST /api/election/vote - should refuse a voter token not issued after OTP verification', async () => {
+      const { generateToken } = require('../../config/jwt');
+      const preOtpToken = generateToken(testVoter._id, 'voter');
       const response = await request(app)
         .post('/api/election/vote')
-        .set('Authorization', `Bearer ${voterToken}`)
-        .send({
-          electionId: testElection._id,
-          post: 'President',
-          candidate: 'John Doe',
-          otp: '000000' // wrong OTP
-        });
+        .set('Authorization', `Bearer ${preOtpToken}`)
+        .send({ electionId: testElection._id, post: 'President', candidate: 'John Doe' });
 
-      expect(response.status).toBe(412); // OTP middleware fails
+      expect(response.status).toBe(401);
     });
 
-    test('POST /api/election/verify-otp - should successfully verify a correct OTP', async () => {
+    test('POST /api/voter/login + /api/voter/verify-otp - correct OTP issues a session token', async () => {
+      const { sendOTPEmail } = require('../../utils/emailService');
+      let sentOtp;
+      sendOTPEmail.mockImplementation(async (to, otp) => { sentOtp = otp; return true; });
+      const login = await request(app).post('/api/voter/login')
+        .send({ email: 'voter@college.edu', referralCode: testElection.referralCode });
+      expect(login.status).toBe(200);
+      expect(login.body.token).toBeUndefined();
+      await new Promise((r) => setTimeout(r, 30));
+      expect(sentOtp).toMatch(/^\d{6}$/);
+
       const response = await request(app)
-        .post('/api/election/verify-otp')
-        .set('Authorization', `Bearer ${voterToken}`)
-        .send({
-          electionId: testElection._id,
-          otp: '123456'
-        });
+        .post('/api/voter/verify-otp')
+        .send({ challengeId: login.body.challengeId, otp: sentOtp });
 
       expect(response.status).toBe(200);
-      expect(response.body.valid).toBe(true);
+      expect(response.body.token).toBeDefined();
     });
 
-    test('POST /api/election/verify-otp - should fail for incorrect OTP', async () => {
+    test('POST /api/voter/verify-otp - should fail for incorrect OTP', async () => {
+      const login = await request(app).post('/api/voter/login')
+        .send({ email: 'voter@college.edu', referralCode: testElection.referralCode });
       const response = await request(app)
-        .post('/api/election/verify-otp')
-        .set('Authorization', `Bearer ${voterToken}`)
-        .send({
-          electionId: testElection._id,
-          otp: '999999'
-        });
+        .post('/api/voter/verify-otp')
+        .send({ challengeId: login.body.challengeId, otp: '999999' });
 
-      expect(response.status).toBe(412);
+      expect(response.status).toBe(400);
+      expect(response.body.token).toBeUndefined();
     });
 
     test('GET /api/voter/profile - should return voter details including face fields', async () => {
