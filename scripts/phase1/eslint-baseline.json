@@ -1,0 +1,15 @@
+{
+  "_comment": "Pre-existing frontend ESLint problems recorded 2026-12-23 (session 5). The Phase 1 runner fails if any file exceeds these counts or a new file has problems. Lower the numbers as files are cleaned; never raise them to make a run pass.",
+  "files": {
+    "src/components/ElectionTimeline.jsx": { "errors": 7, "warnings": 0 },
+    "src/components/EnhancedElectionResults.jsx": { "errors": 1, "warnings": 1 },
+    "src/components/Navbar.jsx": { "errors": 1, "warnings": 0 },
+    "src/components/VoterManagement.jsx": { "errors": 1, "warnings": 0 },
+    "src/context/AuthContext.jsx": { "errors": 0, "warnings": 1 },
+    "src/pages/ElectionCommissionerLogin.jsx": { "errors": 1, "warnings": 0 },
+    "src/pages/ElectionDetailsPage.jsx": { "errors": 1, "warnings": 0 },
+    "src/pages/FaceVerification.jsx": { "errors": 2, "warnings": 2 },
+    "src/pages/VoterDashboard.jsx": { "errors": 4, "warnings": 1 },
+    "src/pages/VoterLogin.jsx": { "errors": 1, "warnings": 0 }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "secure-voting-platform",
+  "private": true,
+  "description": "Repository-level test entry point. Application packages live in backend/ and frontend/.",
+  "scripts": {
+    "test:phase1": "node scripts/phase1/run-phase1-tests.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
