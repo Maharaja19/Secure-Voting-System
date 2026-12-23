@@ -5,7 +5,8 @@ with enhanced liveness detection and anti-spoofing measures.
 """
 
 from flask import Flask, request, jsonify
-from flask_cors import CORS
+import hmac
+import os
 import face_recognition
 import numpy as np
 import base64
@@ -16,13 +17,63 @@ from PIL import Image
 import logging
 from datetime import datetime
 from liveness_detection import LivenessDetector, process_frame_sequence
+from liveness_challenge import (
+    evaluate_challenge, extract_observations, validate_sequence, MIN_FRAMES, MAX_FRAMES
+)
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app)  # Enable CORS for requests from Node.js backend
+# No CORS: browsers must never call this service directly; only the Node.js
+# backend (server-to-server) does, authenticated with ML_SERVICE_TOKEN.
+
+# ---------------------------------------------------------------------------
+# Internal authentication (Phase 1, finding H3)
+# ---------------------------------------------------------------------------
+ML_SERVICE_TOKEN = os.getenv('ML_SERVICE_TOKEN', '')
+if len(ML_SERVICE_TOKEN) < 32:
+    raise RuntimeError('ML_SERVICE_TOKEN must be set to a random value of at least 32 characters')
+
+# Reject oversized bodies before parsing (frame sequences are a few MB at most).
+app.config['MAX_CONTENT_LENGTH'] = int(os.getenv('ML_MAX_REQUEST_BYTES', str(12 * 1024 * 1024)))
+
+PUBLIC_PATHS = {'/health'}
+
+
+def _check_liveness_runtime():
+    """Initialise MediaPipe Face Mesh once at startup (models + graph parsing).
+    Returns (ready, error_type). Never raises."""
+    try:
+        import mediapipe as mp
+        with mp.solutions.face_mesh.FaceMesh(static_image_mode=True, max_num_faces=1) as mesh:
+            mesh.process(np.zeros((64, 64, 3), dtype=np.uint8))
+        return True, None
+    except Exception as exc:  # e.g. protobuf outside the range mediapipe requires
+        return False, type(exc).__name__
+
+
+LIVENESS_RUNTIME_READY, LIVENESS_RUNTIME_ERROR = _check_liveness_runtime()
+if not LIVENESS_RUNTIME_READY:
+    logger.error(f"Liveness runtime unavailable ({LIVENESS_RUNTIME_ERROR}); "
+                 "/verify-liveness-challenge will answer 503. Check the protobuf pin in requirements.txt (mediapipe 0.10.21 needs >=4.25.3,<5).")
+
+
+@app.before_request
+def require_internal_token():
+    """Every endpoint except /health requires the shared backend token."""
+    if request.path in PUBLIC_PATHS:
+        return None
+    provided = request.headers.get('X-Internal-Token', '')
+    if not hmac.compare_digest(provided.encode('utf-8'), ML_SERVICE_TOKEN.encode('utf-8')):
+        return jsonify({'error': 'Unauthorized'}), 401
+    # Enforce the body limit up front so endpoint-level exception handlers
+    # cannot turn it into a 500.
+    max_bytes = app.config.get('MAX_CONTENT_LENGTH')
+    if max_bytes and request.content_length and request.content_length > max_bytes:
+        return jsonify({'error': 'Request too large'}), 413
+    return None
 
 # Configuration
 SIMILARITY_THRESHOLD = 0.6
@@ -148,7 +199,8 @@ def health_check():
         'status': 'healthy',
         'service': 'face-recognition-api',
         'timestamp': datetime.utcnow().isoformat(),
-        'liveness_enabled': LIVENESS_REQUIRED
+        'liveness_enabled': LIVENESS_REQUIRED,
+        'liveness_ready': LIVENESS_RUNTIME_READY
     })
 
 
@@ -423,6 +475,75 @@ def verify_face_with_liveness():
         }), 500
 
 
+CHALLENGE_MATCH_TOLERANCE = 0.5
+
+
+@app.route('/verify-liveness-challenge', methods=['POST'])
+def verify_liveness_challenge():
+    """
+    Challenge-response liveness + identity (Phase 1, H1). Backend-only.
+
+    Request JSON:
+    {
+        "capturedFrames": ["base64", ...],          # MIN_FRAMES..MAX_FRAMES
+        "storedEncoding": [128 numbers],
+        "challenge": {"sequence": ["turn_left", "blink", ...]}
+    }
+    Response JSON: {verified, livenessVerified, faceVerified, reason}
+    No distances or scores are returned.
+    """
+    try:
+        data = request.get_json(silent=True) or {}
+        frames_b64 = data.get('capturedFrames')
+        stored_encoding = data.get('storedEncoding')
+        sequence = (data.get('challenge') or {}).get('sequence')
+
+        def reject(reason, status=200):
+            return jsonify({'verified': False, 'livenessVerified': False,
+                            'faceVerified': False, 'reason': reason}), status
+
+        if not LIVENESS_RUNTIME_READY:
+            return reject('liveness_unavailable', 503)
+        if not validate_sequence(sequence):
+            return reject('invalid_challenge', 400)
+        if not isinstance(frames_b64, list) or not MIN_FRAMES <= len(frames_b64) <= MAX_FRAMES:
+            return reject('frame_count', 400)
+        if not isinstance(stored_encoding, list) or len(stored_encoding) != 128:
+            return reject('invalid_template', 400)
+
+        frames = []
+        for frame_b64 in frames_b64:
+            image = decode_base64_image(frame_b64) if isinstance(frame_b64, str) else None
+            if image is None:
+                return reject('undecodable_frame', 400)
+            frames.append(pil_to_cv2(resize_image(image)))
+
+        # 1. Liveness: requested actions, in order, no unrequested turns.
+        result = evaluate_challenge(extract_observations(frames), sequence)
+        if not result['passed']:
+            return reject(result['reason'])
+
+        # 2. Identity at the start, at every action and at the end: the same
+        #    enrolled person must be present throughout the sequence.
+        sample = sorted(set([0] + result['step_frames'] + [len(frames) - 1]))
+        stored = np.asarray(stored_encoding, dtype=np.float64)
+        for idx in sample:
+            pil = Image.fromarray(cv2.cvtColor(frames[idx], cv2.COLOR_BGR2RGB))
+            encoding, error = get_face_encoding(pil)
+            if error or encoding is None:
+                return jsonify({'verified': False, 'livenessVerified': True,
+                                'faceVerified': False, 'reason': 'identity_not_confirmed'}), 200
+            if np.linalg.norm(stored - np.asarray(encoding, dtype=np.float64)) > CHALLENGE_MATCH_TOLERANCE:
+                return jsonify({'verified': False, 'livenessVerified': True,
+                                'faceVerified': False, 'reason': 'identity_mismatch'}), 200
+
+        return jsonify({'verified': True, 'livenessVerified': True, 'faceVerified': True, 'reason': 'ok'}), 200
+    except Exception as e:
+        logger.error(f"Liveness challenge error: {type(e).__name__}")
+        return jsonify({'verified': False, 'livenessVerified': False,
+                        'faceVerified': False, 'reason': 'processing_error'}), 500
+
+
 @app.route('/encode-face', methods=['POST'])
 def encode_face():
     """
@@ -559,4 +680,6 @@ if __name__ == '__main__':
     logger.info(f"Starting Face Recognition API with Liveness Detection on port {port}")
     logger.info(f"Liveness detection enabled: {LIVENESS_REQUIRED}")
     
-    app.run(host='0.0.0.0', port=port, debug=debug)
+    # Bind to loopback by default; expose only on a private interface if needed.
+    host = os.getenv('ML_BIND_HOST', '127.0.0.1')
+    app.run(host=host, port=port, debug=debug)

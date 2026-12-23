@@ -1,7 +1,9 @@
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 
 const generateOtp = async () => {
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // CSPRNG, uniform over 100000..999999 (Math.random is not suitable for secrets)
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const hashedOtp = await bcrypt.hash(otp, 10);
     return { otp, hashedOtp };
 };

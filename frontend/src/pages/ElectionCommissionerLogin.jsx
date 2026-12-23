@@ -8,13 +8,22 @@ const ElectionCommissionerLogin = () => {
     const location = useLocation();
 
     useEffect(() => {
+        // The backend delivers the OAuth result in the URL fragment (#token=...),
+        // which is never sent to servers or leaked via Referer. The query string
+        // is still accepted for compatibility with an older backend during rollout.
+        const hashParams = new URLSearchParams(location.hash ? location.hash.slice(1) : '');
         const queryParams = new URLSearchParams(location.search);
-        const token = queryParams.get('token');
-        const userData = queryParams.get('user');
+        const token = hashParams.get('token') || queryParams.get('token');
+        const userData = hashParams.get('user') || queryParams.get('user');
+
+        if (token || userData) {
+            // Remove the credential from the address bar and browser history immediately.
+            window.history.replaceState(null, '', window.location.pathname);
+        }
 
         if (token && userData) {
             try {
-                const user = JSON.parse(decodeURIComponent(userData));
+                const user = JSON.parse(userData);
                 localStorage.setItem('token', token);
                 localStorage.setItem('role', 'commissioner');
                 localStorage.setItem('user', JSON.stringify(user));

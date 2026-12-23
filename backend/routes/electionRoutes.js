@@ -16,8 +16,7 @@ const {
     getDetailedAnalytics,
     getElectionStatusWithVotingStatus,
     getOtpStatus,
-    getFaceStatus,
-    verifyOtpOnly
+    getFaceStatus
 } = require("../controllers/electionController");
 
 const authMiddleware = require("../middleware/authMiddleware");
@@ -25,6 +24,11 @@ const roleCheck = require("../middleware/roleMiddleware");
 const timeMiddleware = require("../middleware/timeMiddleware");
 const otpMiddleware = require("../middleware/otpMiddleware");
 const { validateElectionCreation, validateVote, handleValidationErrors } = require("../middleware/validationMiddleware");
+const { rateLimitMiddleware } = require("../middleware/redisRateLimit");
+
+// Throttle OTP-bearing requests per voter. One shared bucket for every route that
+// verifies an OTP, so the limit cannot be multiplied by switching routes.
+const otpVerifyLimit = rateLimitMiddleware("otpVerify");
 
 const router = express.Router();
 
@@ -51,6 +55,7 @@ router.post(
     "/vote",
     authMiddleware,
     roleCheck(["voter"]),
+    otpVerifyLimit,
     timeMiddleware,
     otpMiddleware,
     validateVote,
@@ -63,18 +68,14 @@ router.post(
     "/batch-vote",
     authMiddleware,
     roleCheck(["voter"]),
+    otpVerifyLimit,
     timeMiddleware,
     otpMiddleware,
     batchVote
 );
 
-// Verify OTP pre-biometric matching
-router.post(
-    "/verify-otp",
-    authMiddleware,
-    roleCheck(["voter"]),
-    verifyOtpOnly
-);
+// (POST /verify-otp moved to /api/voter/verify-otp: OTP is verified before any
+// voter token exists.)
 
 // Check election status
 router.get(

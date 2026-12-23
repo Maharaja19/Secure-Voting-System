@@ -2,6 +2,23 @@ const passport = require("passport");
 const ElectionCommissioner = require("../models/ElectionCommissioner");
 const GoogleStrategy = require("passport-google-oauth20").Strategy;
 
+/**
+ * Administrator-controlled commissioner allow-list (Phase 1).
+ * COMMISSIONER_EMAIL_ALLOWLIST: comma-separated e-mail addresses. Only these
+ * Google accounts may sign in as (or be created as) commissioners. An empty or
+ * missing list allows NOBODY (fail closed). Checked on every login, so removing
+ * an address revokes future logins for existing commissioners too.
+ */
+const getCommissionerAllowlist = () => new Set(
+  (process.env.COMMISSIONER_EMAIL_ALLOWLIST || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+const isAllowedCommissionerEmail = (email) =>
+  typeof email === "string" && getCommissionerAllowlist().has(email.trim().toLowerCase());
+
 // ⚠️ Fail-fast if Google OAuth credentials missing in production
 if (process.env.NODE_ENV === 'production') {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || !process.env.GOOGLE_CALLBACK_URL) {
@@ -27,7 +44,15 @@ if (
             return done(null, false, { message: "No email found" });
           }
 
-          const email = profile.emails[0].value;
+          const primary = profile.emails[0];
+          const email = String(primary.value || "").trim().toLowerCase();
+          const emailVerified = primary.verified === true || primary.verified === "true" ||
+            profile._json?.email_verified === true;
+
+          if (!emailVerified || !isAllowedCommissionerEmail(email)) {
+            console.warn("[Auth] Google sign-in rejected: account is not on the commissioner allow-list");
+            return done(null, false, { message: "Not authorized" });
+          }
 
           let commissioner = await ElectionCommissioner.findOne({ email });
 
@@ -47,6 +72,9 @@ if (
       }
     )
   );
+  if (getCommissionerAllowlist().size === 0) {
+    console.warn("[Auth] COMMISSIONER_EMAIL_ALLOWLIST is empty: no commissioner can sign in.");
+  }
   console.log("GOOGLE_CALLBACK_URL:", process.env.GOOGLE_CALLBACK_URL);
   console.log("CLIENT_URL:", process.env.CLIENT_URL);
   console.log("CLIENT_ID exists:", !!process.env.GOOGLE_CLIENT_ID);
@@ -70,3 +98,4 @@ passport.deserializeUser(async (id, done) => {
 });
 
 module.exports = passport;
+module.exports.isAllowedCommissionerEmail = isAllowedCommissionerEmail;

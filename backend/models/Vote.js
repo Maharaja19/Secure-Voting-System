@@ -1,5 +1,12 @@
 const mongoose = require("mongoose");
 
+/**
+ * LEGACY — read-only. Pre-Phase-1 vote records linked voterId to candidate.
+ * New votes are written as VoterParticipation + AnonymousBallot
+ * (services/ballotService.js). Existing records are counted by tallyResults()
+ * until scripts/migrateLegacyVotes.js moves them. Do not add new writers.
+ */
+
 const VoteSchema = new mongoose.Schema({
     voterId: {
         type: mongoose.Schema.Types.ObjectId,

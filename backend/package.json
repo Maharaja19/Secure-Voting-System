@@ -7,6 +7,7 @@
         "test:integration": "jest --runInBand test/integration",
         "test:e2e": "jest --runInBand test/e2e",
         "test:security": "jest --runInBand test/security",
+        "test:phase1": "jest --runInBand --forceExit test/phase1",
         "test:load": "node test/load/loadTest.js"
     },
     "dependencies": {

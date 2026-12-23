@@ -1,154 +1,52 @@
-const Voter = require("../models/Voter");
-const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
-const { getUTCNow } = require("../utils/timeUtils");
 const logger = require("../utils/logger");
+const Voter = require("../models/Voter");
 
+/**
+ * Election-bound voter session check for /vote and /batch-vote.
+ *
+ * OTP-first (Phase 1, C1): the OTP is verified BEFORE a voter token exists
+ * (POST /api/voter/verify-otp), and authMiddleware only accepts voter tokens
+ * that carry otpVerified=true. This middleware therefore no longer re-checks an
+ * OTP from the request body; it enforces that the session belongs to the
+ * election in the request:
+ *   - body.electionId must equal the electionId bound into the token;
+ *   - the voter must belong to that election (no fallback lookup);
+ * and attaches the election-scoped voter (incl. faceVerificationExpiry).
+ * A mismatch is rejected with 403 and processing stops.
+ */
 const otpMiddleware = async (req, res, next) => {
     try {
-        const { otp, electionId } = req.body;
+        const { electionId } = req.body || {};
         const voterId = req.user?.userId;
 
-        logger.debug("OTP Middleware - Request received:", {
-            hasOtp: !!otp,
-            otpType: typeof otp,
-            otpValue: otp,
-            electionId,
-            voterId
-        });
-
-        // 1️⃣ Validate input
-        if (!otp || !electionId) {
-            return res.status(400).json({ message: "OTP and electionId are required" });
+        if (!electionId) {
+            return res.status(400).json({ message: "electionId is required" });
         }
-
-        if (!voterId) {
+        if (!voterId || !mongoose.Types.ObjectId.isValid(voterId)) {
             return res.status(401).json({ message: "User not authenticated" });
         }
-
-        // 2️⃣ Fetch correct voter (CRITICAL FIX)
-        // Need to select +otp because otp field has select: false in schema
-        let voter;
-        try {
-            // Ensure voterId is a valid ObjectId
-            if (!mongoose.Types.ObjectId.isValid(voterId)) {
-                return res.status(400).json({ message: "Invalid voter ID format" });
-            }
-            if (!mongoose.Types.ObjectId.isValid(electionId)) {
-                return res.status(400).json({ message: "Invalid election ID format" });
-            }
-
-            // First, try to find voter with both _id and electionId
-            voter = await Voter.findOne({
-                _id: new mongoose.Types.ObjectId(voterId),
-                electionId: new mongoose.Types.ObjectId(electionId)
-            }).select('+otp +otpExpiry');
-
-            // If not found, try just by _id (debugging purposes)
-            if (!voter) {
-                logger.debug("Voter not found with both _id and electionId, trying with just _id");
-                voter = await Voter.findById(new mongoose.Types.ObjectId(voterId)).select('+otp');
-                if (voter && voter.electionId.toString() !== electionId) {
-                    logger.debug("Voter found but electionId mismatch");
-                    logger.debug("Expected:", electionId);
-                    logger.debug("Actual:", voter.electionId.toString());
-                }
-            }
-        } catch (queryError) {
-            logger.error("Database query error:", queryError);
-            logger.error("Query error stack:", queryError.stack);
-            return res.status(500).json({ 
-                message: "Database error while fetching voter",
-                details: process.env.NODE_ENV === 'development' ? queryError.message : undefined
-            });
+        if (!mongoose.Types.ObjectId.isValid(electionId)) {
+            return res.status(400).json({ message: "Invalid election ID format" });
+        }
+        if (!req.user.electionId || String(req.user.electionId) !== String(electionId)) {
+            return res.status(403).json({ message: "Voter not authorized for this election" });
         }
 
-        logger.debug("OTP Middleware - Voter found:", {
-            voterId: voter?._id,
-            hasOtp: !!voter?.otp,
-            otpType: typeof voter?.otp,
-            otpLength: voter?.otp?.length,
-            voterExists: !!voter
-        });
+        const voter = await Voter.findOne({
+            _id: new mongoose.Types.ObjectId(voterId),
+            electionId: new mongoose.Types.ObjectId(electionId)
+        }).select("+faceVerificationExpiry");
 
         if (!voter) {
-            return res.status(404).json({ message: "Voter not found for this election" });
+            return res.status(403).json({ message: "Voter not authorized for this election" });
         }
 
-        // 3️⃣ Check OTP already used
-        if (voter.otpUsed) {
-            return res.status(403).json({ message: "OTP already used" });
-        }
-
-        // 3.5️⃣ Check OTP expiry
-        if (voter.otpExpiry && getUTCNow() > voter.otpExpiry) {
-            return res.status(403).json({ message: "OTP has expired. Please request a new one by logging in again." });
-        }
-
-        // 4️⃣ Compare OTP - ensure voter.otp exists
-        if (!voter.otp) {
-            return res.status(400).json({ message: "OTP not found for this voter" });
-        }
-
-        // Ensure OTP is a string (in case it comes as number)
-        const otpString = String(otp).trim();
-        
-        // Validate OTP format (6 digits)
-        if (!/^\d{6}$/.test(otpString)) {
-            logger.debug("OTP format validation failed:", {
-                receivedOtp: otp,
-                processedOtp: otpString,
-                formatValid: /^\d{6}$/.test(otpString)
-            });
-            return res.status(400).json({ message: "Invalid OTP format. OTP must be 6 digits" });
-        }
-
-        logger.debug("OTP Validation - Comparing:", {
-            receivedOtp: otpString,
-            storedOtp: voter.otp.substring(0, 20) + '...', // Log first 20 chars for security
-            otpLength: otpString.length,
-            storedOtpType: typeof voter.otp
-        });
-
-        // Compare OTP using bcrypt
-        let isValid = false;
-        try {
-            isValid = await bcrypt.compare(otpString, voter.otp);
-            logger.debug("OTP Comparison result:", isValid);
-        } catch (compareError) {
-            logger.error("Bcrypt compare error:", compareError);
-            return res.status(500).json({ message: "Error validating OTP" });
-        }
-
-        if (!isValid) {
-            return res.status(412).json({ message: "Invalid OTP" });
-        }
-
-        // 5️⃣ Attach voter for next middleware/controller
         req.voter = voter;
-
-        next();
+        return next();
     } catch (error) {
-        logger.error("OTP Middleware Error:", error);
-        logger.error("Error details:", {
-            message: error.message,
-            stack: error.stack,
-            voterId: req.user?.userId,
-            electionId: req.body?.electionId,
-            otpReceived: req.body?.otp,
-            otpType: typeof req.body?.otp,
-            userIdType: typeof req.user?.userId,
-            electionIdType: typeof req.body?.electionId
-        });
-        
-        // Additional debugging
-        logger.error("Request body:", req.body);
-        logger.error("Request user:", req.user);
-        
-        res.status(500).json({ 
-            message: "Server error during OTP validation",
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
+        logger.error("Voter session middleware error:", error.message);
+        return res.status(500).json({ message: "Server error during voter validation" });
     }
 };
 

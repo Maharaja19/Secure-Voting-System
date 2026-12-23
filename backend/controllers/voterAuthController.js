@@ -3,107 +3,88 @@ const { generateToken } = require("../config/jwt");
 const Voter = require("../models/Voter");
 const Election = require("../models/Election");
 const { sendOTPEmail } = require("../utils/emailService");
-const generateOtp = require("../utils/otpGenerator");
+const { getElectionStatus } = require("../utils/electionStatus");
+const { createLoginChallenge, verifyLoginChallenge } = require("../services/otpVerification");
 
+// Identical for every login request (registered or not, any election state).
+const GENERIC_LOGIN_MESSAGE =
+    "If this email is registered for the election, a verification code has been sent to it. Enter the code to continue.";
+
+/**
+ * POST /api/voter/login  { email, referralCode }
+ *
+ * OTP-first: never issues a token. Always 200 with the same body shape:
+ *   { message, challengeId, expiresInSeconds }
+ * The OTP e-mail is sent asynchronously (after the response is prepared) so
+ * neither SMTP latency nor SMTP failures reveal whether the e-mail is registered.
+ */
 const voterLogin = async (req, res) => {
-    const { email, referralCode } = req.body;
-
     try {
-        // 1️⃣ Validate referral code & find election FIRST
-        const election = await Election.findOne({ referralCode });
+        const { email, referralCode } = req.body || {};
+        const { challengeId, expiresInSeconds, delivery } = await createLoginChallenge({ email, referralCode });
 
-        if (!election) {
-            return res.status(400).json({
-                message: "Invalid election code. Please check and try again."
+        if (delivery) {
+            // Promise.resolve().then(...) also captures synchronous throws and
+            // non-promise returns, so a mail-layer bug can never crash the process.
+            setImmediate(() => {
+                Promise.resolve()
+                    .then(() => sendOTPEmail(delivery.email, delivery.otp, delivery.voterName, delivery.electionName))
+                    .catch((err) => logger.error("Failed to send OTP email:", err && err.message));
             });
         }
 
-        // 2️⃣ Find voter for THIS election
-        const voter = await Voter.findOne({ 
-            email, 
-            electionId: election._id 
+        return res.status(200).json({
+            message: GENERIC_LOGIN_MESSAGE,
+            challengeId,
+            expiresInSeconds
+        });
+    } catch (error) {
+        logger.error("Voter Login Error:", error.message);
+        return res.status(500).json({ message: "Server error. Please try again later." });
+    }
+};
+
+/**
+ * POST /api/voter/verify-otp  { challengeId, otp }
+ *
+ * The ONLY way to obtain a voter JWT. Applies to every voter session,
+ * including already-voted and view-only voters.
+ */
+const verifyVoterOtp = async (req, res) => {
+    try {
+        const { challengeId, otp } = req.body || {};
+        const result = await verifyLoginChallenge({ challengeId, otp });
+        if (!result.ok) {
+            return res.status(result.status).json(result.body);
+        }
+
+        const [voter, election] = await Promise.all([
+            Voter.findOne({ _id: result.voterId, electionId: result.electionId }),
+            Election.findById(result.electionId)
+        ]);
+        if (!voter || !election) {
+            // Voter or election removed after the code was sent.
+            return res.status(400).json({ message: "Invalid or expired verification code. Please check the code or request a new one." });
+        }
+
+        const alreadyVoted = voter.votes?.get(election._id.toString()) === true;
+        const status = getElectionStatus(election);
+        const viewOnly = alreadyVoted || status !== "ACTIVE";
+
+        let message = "Verification successful.";
+        if (alreadyVoted) {
+            message = "You have already voted in this election";
+        } else if (status !== "ACTIVE") {
+            message = "Election is not currently active, but you can view results when available";
+        }
+
+        const token = generateToken(voter._id, "voter", {
+            electionId: election._id.toString(),
+            otpVerified: true,
+            viewOnly
         });
 
-        if (!voter) {
-            return res.status(403).json({
-                message: "You are not registered for this election. Please contact your administrator."
-            });
-        }
-
-        // 3️⃣ Validate email domain
-        const emailDomain = email.split("@")[1];
-        if (emailDomain !== election.allowedDomain) {
-            return res.status(403).json({
-                message: "Invalid email domain for this election."
-            });
-        }
-
-        // 4️⃣ Check if already voted in THIS election
-        const hasVoted = voter.votes?.get(election._id.toString()) === true;
-        if (hasVoted) {
-            // Allow already-voted voters to log in but with view-only access
-            const token = generateToken(voter._id, "voter");
-            
-            return res.status(200).json({
-                token,
-                role: "voter",
-                user: {
-                    id: voter._id,
-                    name: voter.name,
-                    email: voter.email,
-                    electionId: election._id,
-                    electionName: election.name,
-                    message: "You have already voted in this election",
-                    alreadyVoted: true,
-                    allowViewOnly: true
-                }
-            });
-        }
-
-        // 5️⃣ Check if election is currently active (between startTime and endTime)
-        const now = new Date();
-        if (now < election.startTime || now > election.endTime) {
-            // Election is not active, so voter cannot vote, but they can still log in to view results
-            const token = generateToken(voter._id, "voter");
-            
-            return res.status(200).json({
-                token,
-                role: "voter",
-                user: {
-                    id: voter._id,
-                    name: voter.name,
-                    email: voter.email,
-                    electionId: election._id,
-                    electionName: election.name,
-                    message: "Election is not currently active, but you can view results when available",
-                    alreadyVoted: false,
-                    allowViewOnly: true
-                }
-            });
-        }
-
-        // 6️⃣ Generate NEW OTP at login time (only if voter hasn't voted and election is active)
-        const { otp, hashedOtp } = await generateOtp();
-        
-        // Update voter with new OTP and 10-minute expiry
-        voter.otp = hashedOtp;
-        voter.otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes from now
-        await voter.save();
-
-        // 7️⃣ Send OTP via email
-        try {
-            await sendOTPEmail(email, otp, voter.name, election.name);
-        } catch (emailError) {
-            logger.error("Failed to send OTP email:", emailError);
-            return res.status(500).json({
-                message: "Failed to send OTP. Please try again or contact support."
-            });
-        }
-
-        // 8️⃣ Generate JWT token
-        const token = generateToken(voter._id, "voter");
-
-        res.status(200).json({
+        return res.status(200).json({
             token,
             role: "voter",
             user: {
@@ -112,14 +93,15 @@ const voterLogin = async (req, res) => {
                 email: voter.email,
                 electionId: election._id,
                 electionName: election.name,
-                message: "OTP sent to your email. Please check your inbox."
+                message,
+                alreadyVoted,
+                allowViewOnly: viewOnly
             }
         });
-
     } catch (error) {
-        logger.error("Voter Login Error:", error);
-        res.status(500).json({ message: "Server error. Please try again later." });
+        logger.error("Verify OTP Error:", error.message);
+        return res.status(500).json({ message: "Server error during verification" });
     }
 };
 
-module.exports = { voterLogin };
+module.exports = { voterLogin, verifyVoterOtp };

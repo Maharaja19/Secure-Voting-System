@@ -1,0 +1,32 @@
+# EXAMPLE ONLY — not included by any active configuration. Review before use.
+#
+# Problem (Phase 1, M4): behind CloudFront, nginx's $remote_addr is the
+# CloudFront EDGE address, so `limit_req_zone $binary_remote_addr` puts every
+# viewer routed through one edge into a single bucket (10 r/s for the whole
+# campus at peak voting time).
+#
+# Fix: let ngx_http_realip_module replace $remote_addr with the viewer address
+# CloudFront appended to X-Forwarded-For, trusting ONLY CloudFront's published
+# ranges. Requests that do not come from those ranges keep their real socket
+# address, so X-Forwarded-For cannot be forged by clients that bypass CloudFront.
+#
+# Usage: generate the set_real_ip_from lines from AWS's published list, e.g.
+#   curl -s https://ip-ranges.amazonaws.com/ip-ranges.json \
+#     | jq -r '.prefixes[]|select(.service=="CLOUDFRONT").ip_prefix,
+#              .ipv6_prefixes[]|select(.service=="CLOUDFRONT").ipv6_prefix' \
+#     | sed 's/^/set_real_ip_from /; s/$/;/' > /etc/nginx/cloudfront-realip-ranges.conf
+# then, inside the `server {}` block:
+#   include /etc/nginx/cloudfront-realip-ranges.conf;
+#   real_ip_header    X-Forwarded-For;
+#   real_ip_recursive on;
+#
+# Refresh the generated file regularly (AWS changes the ranges). Keep the
+# backend's TRUST_PROXY_CLOUDFRONT_RANGES_FILE in sync with the same source.
+# Compatibility: with realip active, $proxy_add_x_forwarded_for ends with the
+# viewer address; the backend (trusting loopback + CloudFront) still resolves
+# req.ip to that viewer.
+
+set_real_ip_from 127.0.0.1;
+# set_real_ip_from <CloudFront CIDR>;   # one line per published range (generated)
+real_ip_header    X-Forwarded-For;
+real_ip_recursive on;

@@ -10,14 +10,16 @@ const VOTE_EVENTS = {
   ELECTION_RESULT_PUBLISHED: 'election.result_published'
 };
 
+// Vote events deliberately carry NO voter identity and NO candidate choice:
+// subscribers (realtime dashboards, audit, analytics) only learn that ballots
+// were cast for an election. Callers passing extra fields are ignored.
+
 // Emit event when a vote is successfully cast
 const emitVoteCast = (voteData) => {
   eventBus.emitWithMetadata(VOTE_EVENTS.VOTE_CAST, {
-    voterId: voteData.voterId,
     electionId: voteData.electionId,
-    postId: voteData.post,
-    candidateId: voteData.candidate,
-    timestamp: voteData.timestamp || new Date().toISOString()
+    postCount: voteData.postCount || 1,
+    timestamp: new Date().toISOString()
   }, {
     source: 'voting_controller',
     severity: 'info'
@@ -27,9 +29,7 @@ const emitVoteCast = (voteData) => {
 // Emit event when a vote fails
 const emitVoteFailed = (errorData) => {
   eventBus.emitWithMetadata(VOTE_EVENTS.VOTE_FAILED, {
-    voterId: errorData.voterId,
     electionId: errorData.electionId,
-    postId: errorData.post,
     error: errorData.error,
     timestamp: new Date().toISOString()
   }, {
@@ -41,10 +41,8 @@ const emitVoteFailed = (errorData) => {
 // Emit event when batch votes are cast
 const emitBatchVoteCast = (batchVoteData) => {
   eventBus.emitWithMetadata(VOTE_EVENTS.VOTE_BATCH_CAST, {
-    voterId: batchVoteData.voterId,
     electionId: batchVoteData.electionId,
-    votes: batchVoteData.votes,
-    count: batchVoteData.votes.length,
+    count: batchVoteData.postCount || 0,
     timestamp: new Date().toISOString()
   }, {
     source: 'voting_controller',

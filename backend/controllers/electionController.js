@@ -1,7 +1,5 @@
 const logger = require("../utils/logger");
-const bcrypt = require("bcryptjs");
 const Election = require("../models/Election");
-const Vote = require("../models/Vote");
 const Voter = require("../models/Voter");
 const generateReferralCode = require("../utils/referralCode");
 const mongoose = require("mongoose");
@@ -13,6 +11,29 @@ const { getElectionStatus: getElectionStatusUtil } = require("../utils/electionS
 const { logAuditEvent } = require("../services/auditService");
 const { emitVoteCast, emitBatchVoteCast } = require("../events/voteEvents");
 const { buildPdfReport } = require("../utils/pdfGenerator");
+const { castBallots, tallyResults, countVotesCast, BallotError } = require("../services/ballotService");
+
+/*
+ * Tally visibility (Phase 1, finding C2).
+ * Per-candidate counts change with every ballot; exposing them while voting is
+ * open lets anyone who can observe a voter's submission time infer that voter's
+ * choice. Counts are therefore only returned:
+ *   - to everyone, once results are published (RESULT_PUBLISHED);
+ *   - to the owning commissioner, once voting has ended (COMPLETED or later).
+ */
+const OWNER_TALLY_STATUSES = new Set(['COMPLETED', 'RESULT_PUBLISHED']);
+
+const postsWithoutTallies = (posts) => (posts || []).map((p) => ({
+    _id: p._id,
+    postName: p.postName,
+    candidates: (p.candidates || []).map((c) => ({ _id: c._id, name: c.name }))
+}));
+
+const postsWithTallies = (posts) => (posts || []).map((p) => ({
+    _id: p._id,
+    postName: p.postName,
+    candidates: (p.candidates || []).map((c) => ({ _id: c._id, name: c.name, votes: c.votes || 0 }))
+}));
 
 const getElectionById = async (req, res) => {
     try {
@@ -31,7 +52,10 @@ const getElectionById = async (req, res) => {
             endTime: election.endTime,
             resultTime: election.resultTime,
             allowedDomain: election.allowedDomain,
-            posts: election.posts
+            // Public endpoint: never expose live counts before publication (C2).
+            posts: getElectionStatusUtil(election) === 'RESULT_PUBLISHED'
+                ? postsWithTallies(election.posts)
+                : postsWithoutTallies(election.posts)
         });
 
     } catch (error) {
@@ -199,233 +223,28 @@ const vote = async (req, res) => {
             }
         }
 
-        logger.debug("Voter lookup - Found voter:", {
-            voterId: voter._id,
-            voterName: voter.name,
-            votes: voter.votes
-        });
-
-        // Check if voter has already voted for this post
-        if (voter.votes.get(post)) {
-            return res.status(403).json({ message: `You have already voted for the post: ${post}` });
-        }
-
-        logger.debug("Election lookup - Using previously fetched election:", {
-            electionId: election._id,
-            electionName: election.name,
-            posts: election.posts.map(p => ({
-                postName: p.postName,
-                candidateCount: p.candidates.length
-            }))
-        });
-
-        // Debug logging to help identify post matching issues
-        logger.debug("Post validation - Checking post:", {
-            requestedPost: post,
-            availablePosts: election.posts.map(p => p.postName),
-            matchFound: election.posts.some(p => p.postName === post)
-        });
-
-        const postObj = election.posts.find(p => p.postName === post);
-        if (!postObj) {
-            return res.status(400).json({
-                message: "Invalid post",
-                requestedPost: post,
-                availablePosts: election.posts.map(p => p.postName)
-            });
-        }
-
-        // Debug logging for candidate validation
-        logger.debug("Candidate validation - Checking candidate:", {
-            requestedCandidate: candidate,
-            availableCandidates: postObj.candidates.map(c => c.name),
-            matchFound: postObj.candidates.some(c => c.name === candidate)
-        });
-
-        const candidateObj = postObj.candidates.find(c => c.name === candidate);
-        if (!candidateObj) {
-            return res.status(400).json({
-                message: "Invalid candidate",
-                requestedCandidate: candidate,
-                availableCandidates: postObj.candidates.map(c => c.name)
-            });
-        }
-
-        let useFallback = false;
-        // Use transaction for atomic operations
-        const session = await mongoose.startSession();
-
+        // Atomic, transactional recording (participation + anonymous ballot + tally).
         try {
-            await session.withTransaction(async () => {
-                logger.info(`Creating vote record for voter ${voterId} in election ${electionId}, post: ${post}, candidate: ${candidate}`);
-
-                // Create vote record in the votes collection
-                const voteRecord = await Vote.create([{
-                    voterId,
-                    electionId,
-                    post,
-                    candidate,
-                    timestamp: new Date()
-                }], { session });
-
-                logger.info(`Vote record created successfully: ${voteRecord[0]._id}`);
-
-                // Update election counts
-                logger.debug("\n🚨 ELECTION UPDATE DETECTED");
-                logger.debug("FILE:", __filename);
-                logger.debug("Stack Trace:", new Error().stack);
-                logger.debug("UPDATE: Increment candidate votes");
-                logger.debug("===================================\n");
-
-                const updateResult = await Election.updateOne(
-                    {
-                        _id: electionId,
-                        "posts.postName": post,
-                        "posts.candidates.name": candidate
-                    },
-                    {
-                        $inc: { "posts.$[p].candidates.$[c].votes": 1 }
-                    },
-                    {
-                        arrayFilters: [
-                            { "p.postName": post },
-                            { "c.name": candidate }
-                        ]
-                    },
-                    { session }
-                );
-
-                logger.debug(`Election candidate vote count updated for ${post} - ${candidate}:`, updateResult);
-
-                logger.debug(`Election update result:`, updateResult);
-
-                // Mark this post as voted for this voter
-                voter.votes.set(post, true);
-
-                // Mark OTP as used to prevent reuse after first vote
-                voter.otpUsed = true;
-
-                // Mark votes map as modified to ensure it's saved properly
-                voter.markModified('votes');
-
-                const voterSaveResult = await voter.save({ session });
-                logger.info(`Voter record updated successfully, voted posts:`, Array.from(voter.votes.keys()));
+            await castBallots({
+                voter,
+                election,
+                selections: [{ post, candidate }],
+                markElectionComplete: false
             });
-
-            logger.info('Transaction completed successfully');
-        } catch (transactionError) {
-            logger.error("Transaction failed for single voting:", transactionError);
-            session.endSession();
-
-            const isTransactionSupportError = transactionError.code === 20 ||
-                (transactionError.message && (
-                    transactionError.message.includes("Transaction numbers") ||
-                    transactionError.message.includes("replica set") ||
-                    transactionError.message.includes("standalone")
-                ));
-
-            if (isTransactionSupportError) {
-                logger.debug("Transactions not supported by MongoDB server. Falling back to non-transactional vote execution.");
-                useFallback = true;
-            } else {
-                // Check if it's a duplicate key error
-                if (transactionError.code === 11000) {
-                    logger.error("Duplicate vote attempt detected");
-                    return res.status(400).json({
-                        message: "You have already voted for this post",
-                        error: "Duplicate vote detected"
-                    });
-                }
-                return res.status(500).json({
-                    message: "Transaction failed during voting",
-                    error: transactionError.message
-                });
+        } catch (ballotError) {
+            if (ballotError instanceof BallotError) {
+                return res.status(ballotError.status).json({ message: ballotError.message, ...ballotError.extra });
             }
+            throw ballotError;
         }
 
-        if (!useFallback) {
-            session.endSession();
-        } else {
-            // Fallback block - without transaction session
-            try {
-                logger.info(`Creating vote record for voter ${voterId} in election ${electionId}, post: ${post}, candidate: ${candidate} (fallback)`);
-
-                // Create vote record in the votes collection
-                const voteRecord = await Vote.create([{
-                    voterId,
-                    electionId,
-                    post,
-                    candidate,
-                    timestamp: new Date()
-                }]);
-
-                logger.info(`Vote record created successfully: ${voteRecord[0]._id} (fallback)`);
-
-                // Update election counts
-                logger.debug("\n🚨 ELECTION UPDATE DETECTED");
-                logger.debug("FILE:", __filename);
-                logger.debug("Stack Trace:", new Error().stack);
-                logger.debug("UPDATE: Increment candidate votes (fallback)");
-                logger.debug("===================================\n");
-
-                const updateResult = await Election.updateOne(
-                    {
-                        _id: electionId,
-                        "posts.postName": post,
-                        "posts.candidates.name": candidate
-                    },
-                    {
-                        $inc: { "posts.$[p].candidates.$[c].votes": 1 }
-                    },
-                    {
-                        arrayFilters: [
-                            { "p.postName": post },
-                            { "c.name": candidate }
-                        ]
-                    }
-                );
-
-                logger.debug(`Election candidate vote count updated (fallback):`, updateResult);
-
-                // Mark this post as voted for this voter
-                voter.votes.set(post, true);
-
-                // Mark OTP as used to prevent reuse after first vote
-                voter.otpUsed = true;
-
-                // Mark votes map as modified to ensure it's saved properly
-                voter.markModified('votes');
-
-                await voter.save();
-                logger.info(`Voter record updated successfully (fallback), voted posts:`, Array.from(voter.votes.keys()));
-            } catch (fallbackError) {
-                logger.error("Fallback voting failed:", fallbackError);
-                if (fallbackError.code === 11000) {
-                    return res.status(400).json({
-                        message: "You have already voted for this post",
-                        error: "Duplicate vote detected"
-                    });
-                }
-                return res.status(500).json({
-                    message: "Voting failed during fallback execution",
-                    error: fallbackError.message
-                });
-            }
-        }
-
-        // Emit event for vote cast
-        emitVoteCast({
-            voterId,
-            electionId,
-            post,
-            candidate,
-            timestamp: new Date()
-        });
+        // Event payload carries no voter identity and no candidate choice.
+        emitVoteCast({ electionId, postCount: 1 });
 
         res.status(200).json({ message: "Vote cast successfully" });
 
     } catch (error) {
-        logger.error("Vote Error:", error);
+        logger.error("Vote Error:", error.message);
         res.status(500).json({ message: "Server error during voting" });
     }
 };
@@ -516,315 +335,39 @@ const batchVote = async (req, res) => {
             }
         }
 
-        // Election already fetched above for timing check
-        // Using the existing election variable
-
         // Check if voter has already voted in this election
         if (voter.votes.get(electionId.toString()) === true) {
             return res.status(403).json({ message: "You have already voted in this election" });
         }
 
-        // Use transaction for atomic operations
-        const session = await mongoose.startSession();
-        let transactionSuccess = false;
-        let useFallback = false;
-
+        // All-or-nothing: the whole batch is validated first and then committed in
+        // a single transaction. Any invalid entry or duplicate rejects the batch.
+        let recorded;
         try {
-            await session.withTransaction(async () => {
-                // Process each vote
-                const results = [];
-                const errors = [];
-
-                for (const vote of votes) {
-                    const { post, candidate } = vote;
-
-                    try {
-                        // Check if voter has already voted for this post
-                        if (voter.votes.get(post)) {
-                            errors.push(`Already voted for post: ${post}`);
-                            continue;
-                        }
-
-                        // Validate post exists
-                        const postObj = election.posts.find(p => p.postName === post);
-                        if (!postObj) {
-                            errors.push(`Invalid post: ${post}`);
-                            continue;
-                        }
-
-                        // Validate candidate exists
-                        const candidateObj = postObj.candidates.find(c => c.name === candidate);
-                        if (!candidateObj) {
-                            errors.push(`Invalid candidate: ${candidate} for post: ${post}`);
-                            continue;
-                        }
-
-                        // Create vote record in the votes collection
-                        const voteRecord = await Vote.create([{
-                            voterId,
-                            electionId,
-                            post,
-                            candidate,
-                            timestamp: new Date()
-                        }], { session });
-
-                        logger.info(`Batch vote record created for voter ${voterId}, post: ${post}, candidate: ${candidate}`);
-
-                        // Update election counts
-                        logger.debug("\n🚨 ELECTION UPDATE DETECTED");
-                        logger.debug("FILE:", __filename);
-                        logger.debug("Stack Trace:", new Error().stack);
-                        logger.debug("UPDATE: Increment candidate votes (batch)");
-                        logger.debug("===================================\n");
-
-                        const updateResult = await Election.updateOne(
-                            {
-                                _id: electionId,
-                                "posts.postName": post,
-                                "posts.candidates.name": candidate
-                            },
-                            {
-                                $inc: { "posts.$[p].candidates.$[c].votes": 1 }
-                            },
-                            {
-                                arrayFilters: [
-                                    { "p.postName": post },
-                                    { "c.name": candidate }
-                                ]
-                            },
-                            { session }
-                        );
-
-                        logger.debug(`Batch vote election candidate vote count updated for ${post} - ${candidate}:`, updateResult);
-
-                        // Mark this post as voted in the votes Map
-                        voter.votes.set(post, true);
-                        results.push({ post, candidate, status: "success" });
-
-                    } catch (voteError) {
-                        logger.error(`Error processing vote for post ${post}:`, voteError);
-                        errors.push(`Failed to vote for post ${post}: ${voteError.message}`);
-                    }
-                }
-
-                // Set election-level vote status ONLY after successful votes
-                if (results.length > 0) {
-                    logger.info(`Updating voter record after ${results.length} successful votes`);
-
-                    // Mark that voter has voted in THIS election
-                    voter.votes.set(electionId.toString(), true);
-                    // Mark OTP as used to prevent reuse
-                    voter.otpUsed = true;
-
-                    // Mark votes map as modified to ensure it's saved properly
-                    voter.markModified('votes');
-                    const voterSaveResult = await voter.save({ session });
-
-                    logger.info(`Voter record updated successfully after batch vote, voted posts:`, Array.from(voter.votes.keys()));
-                }
-
-                // If all votes failed, throw an error to rollback the transaction
-                if (results.length === 0 && errors.length > 0) {
-                    throw new Error(`All votes failed: ${errors.join(', ')}`);
-                }
-
-                // Set the results and errors for response
-                req.voteResults = { results, errors };
-                transactionSuccess = true;
+            recorded = await castBallots({
+                voter,
+                election,
+                selections: votes,
+                markElectionComplete: true
             });
-        } catch (transactionError) {
-            logger.error("Transaction failed for batch voting:", transactionError);
-            session.endSession();
-
-            const isTransactionSupportError = transactionError.code === 20 ||
-                (transactionError.message && (
-                    transactionError.message.includes("Transaction numbers") ||
-                    transactionError.message.includes("replica set") ||
-                    transactionError.message.includes("standalone")
-                ));
-
-            if (isTransactionSupportError) {
-                logger.debug("Transactions not supported by MongoDB server. Falling back to non-transactional batch vote execution.");
-                useFallback = true;
-            } else {
-                // Check if it's a duplicate key error
-                if (transactionError.code === 11000) {
-                    logger.error("Duplicate vote attempt detected in batch voting");
-                    return res.status(400).json({
-                        message: "Duplicate vote detected - you may have already voted for one of these posts",
-                        error: "Duplicate vote detected"
-                    });
-                }
-
-                // Check if it's the error we threw for all votes failing
-                if (transactionError.message.includes("All votes failed")) {
-                    return res.status(400).json({
-                        message: "All votes failed",
-                        errors: req.voteResults ? req.voteResults.errors : [transactionError.message]
-                    });
-                }
-
-                return res.status(500).json({
-                    message: "Transaction failed during voting",
-                    error: transactionError.message
-                });
+        } catch (ballotError) {
+            if (ballotError instanceof BallotError) {
+                const body = { message: ballotError.message, ...ballotError.extra };
+                return res.status(ballotError.status).json(body);
             }
+            throw ballotError;
         }
 
-        if (!useFallback) {
-            session.endSession();
-        } else {
-            // Fallback block - without transaction session
-            try {
-                // Process each vote
-                const results = [];
-                const errors = [];
+        // Event payload carries no voter identity and no candidate choices.
+        emitBatchVoteCast({ electionId, postCount: recorded.posts.length });
 
-                for (const vote of votes) {
-                    const { post, candidate } = vote;
-
-                    try {
-                        // Check if voter has already voted for this post
-                        if (voter.votes.get(post)) {
-                            errors.push(`Already voted for post: ${post}`);
-                            continue;
-                        }
-
-                        // Validate post exists
-                        const postObj = election.posts.find(p => p.postName === post);
-                        if (!postObj) {
-                            errors.push(`Invalid post: ${post}`);
-                            continue;
-                        }
-
-                        // Validate candidate exists
-                        const candidateObj = postObj.candidates.find(c => c.name === candidate);
-                        if (!candidateObj) {
-                            errors.push(`Invalid candidate: ${candidate} for post: ${post}`);
-                            continue;
-                        }
-
-                        // Create vote record in the votes collection (no session)
-                        const voteRecord = await Vote.create([{
-                            voterId,
-                            electionId,
-                            post,
-                            candidate,
-                            timestamp: new Date()
-                        }]);
-
-                        logger.info(`Batch vote record created (fallback) for voter ${voterId}, post: ${post}, candidate: ${candidate}`);
-
-                        // Update election counts (no session)
-                        logger.debug("\n🚨 ELECTION UPDATE DETECTED");
-                        logger.debug("FILE:", __filename);
-                        logger.debug("Stack Trace:", new Error().stack);
-                        logger.debug("UPDATE: Increment candidate votes (batch fallback)");
-                        logger.debug("===================================\n");
-
-                        const updateResult = await Election.updateOne(
-                            {
-                                _id: electionId,
-                                "posts.postName": post,
-                                "posts.candidates.name": candidate
-                            },
-                            {
-                                $inc: { "posts.$[p].candidates.$[c].votes": 1 }
-                            },
-                            {
-                                arrayFilters: [
-                                    { "p.postName": post },
-                                    { "c.name": candidate }
-                                ]
-                            }
-                        );
-
-                        logger.debug(`Batch vote election candidate vote count updated (fallback) for ${post} - ${candidate}:`, updateResult);
-
-                        // Mark this post as voted in the votes Map
-                        voter.votes.set(post, true);
-                        results.push({ post, candidate, status: "success" });
-
-                    } catch (voteError) {
-                        logger.error(`Error processing vote for post ${post} (fallback):`, voteError);
-                        errors.push(`Failed to vote for post ${post}: ${voteError.message}`);
-                    }
-                }
-
-                // Set election-level vote status ONLY after successful votes
-                if (results.length > 0) {
-                    logger.info(`Updating voter record after ${results.length} successful votes (fallback)`);
-
-                    // Mark that voter has voted in THIS election
-                    voter.votes.set(electionId.toString(), true);
-                    // Mark OTP as used to prevent reuse
-                    voter.otpUsed = true;
-
-                    // Mark votes map as modified to ensure it's saved properly
-                    voter.markModified('votes');
-                    await voter.save();
-
-                    logger.info(`Voter record updated successfully after batch vote (fallback), voted posts:`, Array.from(voter.votes.keys()));
-                }
-
-                // If all votes failed, throw an error
-                if (results.length === 0 && errors.length > 0) {
-                    return res.status(400).json({
-                        message: "All votes failed",
-                        errors
-                    });
-                }
-
-                req.voteResults = { results, errors };
-                transactionSuccess = true;
-            } catch (fallbackError) {
-                logger.error("Fallback batch voting failed:", fallbackError);
-                if (fallbackError.code === 11000) {
-                    return res.status(400).json({
-                        message: "Duplicate vote detected - you may have already voted for one of these posts",
-                        error: "Duplicate vote detected"
-                    });
-                }
-                return res.status(500).json({
-                    message: "Voting failed during fallback batch execution",
-                    error: fallbackError.message
-                });
-            }
-        }
-
-        const { results, errors } = req.voteResults || { results: [], errors: [] };
-
-        // Emit event for batch vote cast
-        if (results.length > 0) {
-            emitBatchVoteCast({
-                voterId,
-                electionId,
-                votes,
-                timestamp: new Date()
-            });
-        }
-
-        // Return results
-        if (results.length === 0 && errors.length > 0) {
-            return res.status(400).json({
-                message: "All votes failed",
-                errors
-            });
-        }
-
-        const response = {
-            message: `${results.length} vote(s) cast successfully`,
-            successfulVotes: results
-        };
-
-        if (errors.length > 0) {
-            response.warnings = errors;
-        }
-
-        res.status(200).json(response);
+        res.status(200).json({
+            message: `${recorded.posts.length} vote(s) cast successfully`,
+            successfulVotes: recorded.posts.map((post) => ({ post, status: "success" }))
+        });
 
     } catch (error) {
-        logger.error("Batch Vote Error:", error);
+        logger.error("Batch Vote Error:", error.message);
         res.status(500).json({ message: "Server error during batch voting" });
     }
 };
@@ -901,11 +444,7 @@ const getResults = async (req, res) => {
         const turnoutPercentage = totalVoters > 0 ? parseFloat(((votesCast / totalVoters) * 100).toFixed(2)) : 0;
 
         // Calculate accurate results from Vote collection as source of truth
-        const voteResults = await Vote.aggregate([
-            { $match: { electionId: new mongoose.Types.ObjectId(electionId) } },
-            { $group: { _id: { post: "$post", candidate: "$candidate" }, count: { $sum: 1 } } },
-            { $sort: { "_id.post": 1, count: -1 } }
-        ]);
+        const voteResults = await tallyResults(electionId);
 
         // Group vote results by post for easier processing
         const voteResultsByPost = {};
@@ -922,15 +461,19 @@ const getResults = async (req, res) => {
         // Update election posts with accurate vote counts from Vote collection
         const accuratePosts = election.posts.map(post => {
             const postVotes = voteResultsByPost[post.postName] || [];
+            // Plain objects: spreading Mongoose subdocuments serialised internals
+            // (__parentArray/_doc) instead of postName / candidate name.
             const updatedCandidates = post.candidates.map(candidate => {
                 const voteData = postVotes.find(v => v.name === candidate.name);
                 return {
-                    ...candidate,
+                    _id: candidate._id,
+                    name: candidate.name,
                     votes: voteData ? voteData.votes : 0
                 };
             });
             return {
-                ...post,
+                _id: post._id,
+                postName: post.postName,
                 candidates: updatedCandidates
             };
         });
@@ -940,7 +483,6 @@ const getResults = async (req, res) => {
         res.status(200).json({
             election: election.name || "Unknown Election",
             posts: accuratePosts,
-            reportPath: election.reportPath || null,
             reportGenerated: typeof election.reportGenerated === 'boolean' ? election.reportGenerated : false,
             voterStatistics: {
                 totalVoters,
@@ -987,11 +529,7 @@ const getPublishedResults = async (req, res) => {
         const turnoutPercentage = totalVoters > 0 ? parseFloat(((votesCast / totalVoters) * 100).toFixed(2)) : 0;
 
         // Calculate accurate results from Vote collection as source of truth
-        const voteResults = await Vote.aggregate([
-            { $match: { electionId: new mongoose.Types.ObjectId(electionId) } },
-            { $group: { _id: { post: "$post", candidate: "$candidate" }, count: { $sum: 1 } } },
-            { $sort: { "_id.post": 1, count: -1 } }
-        ]);
+        const voteResults = await tallyResults(electionId);
 
         // Group vote results by post for easier processing
         const voteResultsByPost = {};
@@ -1008,15 +546,19 @@ const getPublishedResults = async (req, res) => {
         // Update election posts with accurate vote counts from Vote collection
         const accuratePosts = election.posts.map(post => {
             const postVotes = voteResultsByPost[post.postName] || [];
+            // Plain objects: spreading Mongoose subdocuments serialised internals
+            // (__parentArray/_doc) instead of postName / candidate name.
             const updatedCandidates = post.candidates.map(candidate => {
                 const voteData = postVotes.find(v => v.name === candidate.name);
                 return {
-                    ...candidate,
+                    _id: candidate._id,
+                    name: candidate.name,
                     votes: voteData ? voteData.votes : 0
                 };
             });
             return {
-                ...post,
+                _id: post._id,
+                postName: post.postName,
                 candidates: updatedCandidates
             };
         });
@@ -1025,7 +567,6 @@ const getPublishedResults = async (req, res) => {
         res.status(200).json({
             election: election.name,
             posts: accuratePosts,
-            reportPath: election.reportPath,
             reportGenerated: election.reportGenerated,
             voterStatistics: {
                 totalVoters,
@@ -1149,7 +690,16 @@ const getVotes = async (req, res) => {
         // Mongoose handles string to ObjectId conversion automatically
         const elections = await Election.find({ createdBy: commissionerId });
         logger.debug("Found", elections.length, "elections");
-        res.status(200).json(elections);
+        // Owner sees counts only after voting has ended (C2).
+        const safe = elections.map((e) => {
+            const obj = e.toObject();
+            const talliesVisible = OWNER_TALLY_STATUSES.has(getElectionStatusUtil(e));
+            obj.posts = talliesVisible ? postsWithTallies(e.posts) : postsWithoutTallies(e.posts);
+            obj.talliesVisible = talliesVisible;
+            delete obj.reportPath; // reports are downloaded via the owner-only /report endpoint (H7)
+            return obj;
+        });
+        res.status(200).json(safe);
     } catch (error) {
         logger.error("Get Votes Error:", error);
         logger.error("Error details:", {
@@ -1276,13 +826,10 @@ const generateReport = async (req, res) => {
         }
 
         const totalVoters = await Voter.countDocuments({ electionId });
-        const totalVotes = await Vote.countDocuments({ electionId });
+        const totalVotes = await countVotesCast(electionId);
         const voters = await Voter.find({ electionId }).select('name rollNumber voterId email hasVoted votes');
 
-        const voteResults = await Vote.aggregate([
-            { $match: { electionId: election._id } },
-            { $group: { _id: { post: "$post", candidate: "$candidate" }, count: { $sum: 1 } } }
-        ]);
+        const voteResults = await tallyResults(electionId);
 
         const doc = new PDFDocument({
             margin: 50,
@@ -1471,11 +1018,24 @@ const getLiveStats = async (req, res) => {
             return res.status(404).json({ message: "Election not found" });
         }
 
+        // M1: only the owning commissioner or a voter of THIS election may read
+        // turnout. Others get the same 404 as a missing election.
+        const { userId, role } = req.user || {};
+        let allowed = false;
+        if (role === 'commissioner') {
+            allowed = String(election.createdBy) === String(userId);
+        } else if (role === 'voter' && mongoose.Types.ObjectId.isValid(userId)) {
+            allowed = Boolean(await Voter.exists({ _id: userId, electionId: election._id }));
+        }
+        if (!allowed) {
+            return res.status(404).json({ message: "Election not found" });
+        }
+
         // Get total registered voters
         const totalVoters = await Voter.countDocuments({ electionId });
 
         // Get total votes cast from Vote collection as source of truth
-        const votesCast = await Vote.countDocuments({ electionId });
+        const votesCast = await countVotesCast(electionId);
 
         // Calculate turnout percentage
         const turnoutPercentage = totalVoters > 0
@@ -1539,7 +1099,7 @@ const getDetailedAnalytics = async (req, res) => {
         // Calculate voter statistics
         const totalVoters = allVoters.length;
         // Get total votes cast from Vote collection as source of truth
-        const votesCast = await Vote.countDocuments({ electionId });
+        const votesCast = await countVotesCast(electionId);
 
         // Calculate turnout percentage
         const turnoutPercentage = totalVoters > 0
@@ -1547,11 +1107,7 @@ const getDetailedAnalytics = async (req, res) => {
             : 0;
 
         // Calculate accurate results from Vote collection as source of truth
-        const voteResults = await Vote.aggregate([
-            { $match: { electionId: new mongoose.Types.ObjectId(electionId) } },
-            { $group: { _id: { post: "$post", candidate: "$candidate" }, count: { $sum: 1 } } },
-            { $sort: { "_id.post": 1, count: -1 } }
-        ]);
+        const voteResults = await tallyResults(electionId);
 
         // Group vote results by post for easier processing
         const voteResultsByPost = {};
@@ -1566,7 +1122,10 @@ const getDetailedAnalytics = async (req, res) => {
         });
 
         // Calculate detailed vote statistics per post and candidate
-        const detailedResults = election.posts.map(post => {
+        const talliesVisible = OWNER_TALLY_STATUSES.has(getElectionStatusUtil(election));
+        const detailedResults = !talliesVisible
+            ? postsWithoutTallies(election.posts)
+            : election.posts.map(post => {
             const postVotes = voteResultsByPost[post.postName] || [];
             const updatedCandidates = post.candidates.map(candidate => {
                 const voteData = postVotes.find(v => v.name === candidate.name);
@@ -1627,8 +1186,8 @@ const getDetailedAnalytics = async (req, res) => {
                 notVotedCount: totalVoters - votesCast
             },
             detailedResults,
+            talliesVisible,
             voterParticipation: voterDetails,
-            reportPath: election.reportPath || null,
             reportGenerated: election.reportGenerated || false,
             currentTime: now
         });
@@ -1730,68 +1289,6 @@ const getFaceStatus = async (req, res) => {
     }
 };
 
-/**
- * =========================
- * PHASE 6: VERIFY OTP ONLY
- * =========================
- * Compares the entered OTP against the voter's stored OTP using bcrypt.
- * POST /api/election/verify-otp
- * Auth: voter
- */
-const verifyOtpOnly = async (req, res) => {
-    try {
-        const { otp, electionId } = req.body;
-        const voterId = req.user.userId;
-
-        if (!otp || !electionId) {
-            return res.status(400).json({ message: "OTP and electionId are required" });
-        }
-
-        // Fetch voter with OTP fields
-        const voter = await Voter.findOne({
-            _id: voterId,
-            electionId
-        }).select('+otp +otpExpiry +otpUsed');
-
-        if (!voter) {
-            return res.status(404).json({ message: "Voter not found for this election" });
-        }
-
-        if (voter.otpUsed) {
-            return res.status(403).json({ message: "OTP already used" });
-        }
-
-        const now = getUTCNow();
-        if (voter.otpExpiry && now > voter.otpExpiry) {
-            return res.status(403).json({ message: "OTP has expired. Please request a new one by logging in again." });
-        }
-
-        if (!voter.otp) {
-            return res.status(400).json({ message: "OTP not found for this voter" });
-        }
-
-        const otpString = String(otp).trim();
-        if (!/^\d{6}$/.test(otpString)) {
-            return res.status(400).json({ message: "Invalid OTP format. OTP must be 6 digits" });
-        }
-
-        const isValid = await bcrypt.compare(otpString, voter.otp);
-
-        if (!isValid) {
-            return res.status(412).json({ message: "Invalid OTP" });
-        }
-
-        return res.status(200).json({
-            message: "OTP verified successfully",
-            valid: true
-        });
-
-    } catch (error) {
-        logger.error("Verify OTP Error:", error);
-        res.status(500).json({ message: "Server error during OTP verification" });
-    }
-};
-
 module.exports = {
     getElectionById,
     createElection,
@@ -1809,6 +1306,5 @@ module.exports = {
     getDetailedAnalytics,
     getElectionStatusWithVotingStatus,
     getOtpStatus,
-    getFaceStatus,
-    verifyOtpOnly
+    getFaceStatus
 };

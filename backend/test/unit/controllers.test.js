@@ -8,6 +8,10 @@ const Election = require('../../models/Election');
 const { logAuditEvent } = require('../../services/auditService');
 
 jest.mock('../../models/ElectionCommissioner');
+jest.mock('../../services/otpVerification', () => ({
+  createLoginChallenge: jest.fn(),
+  verifyLoginChallenge: jest.fn()
+}));
 jest.mock('../../models/Voter');
 jest.mock('../../models/Election');
 jest.mock('../../services/auditService', () => ({
@@ -64,48 +68,31 @@ describe('Controllers Unit Tests', () => {
     });
   });
 
-  describe('voterLogin', () => {
-    test('should fail if election code is invalid', async () => {
+  describe('voterLogin (OTP-first)', () => {
+    const otpService = require('../../services/otpVerification');
+
+    test('returns the same generic response for an invalid election code and never a token', async () => {
       req.body = { email: 'voter@college.edu', referralCode: 'INVALID' };
-      Election.findOne.mockResolvedValue(null);
-
+      otpService.createLoginChallenge.mockResolvedValue({ challengeId: 'c'.repeat(43), expiresInSeconds: 600, delivery: null });
       await voterLogin(req, res);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(res.json).toHaveBeenCalledWith({ message: 'Invalid election code. Please check and try again.' });
+      expect(res.status).toHaveBeenCalledWith(200);
+      const body = res.json.mock.calls[0][0];
+      expect(Object.keys(body).sort()).toEqual(['challengeId', 'expiresInSeconds', 'message']);
+      expect(body.token).toBeUndefined();
     });
 
-    test('should login view-only if voter already voted', async () => {
+    test('an already-voted (eligible) voter gets the identical response and no token at login', async () => {
       req.body = { email: 'voter@college.edu', referralCode: 'VALID' };
-      const mockElectionId = new mongoose.Types.ObjectId();
-      const mockElection = {
-        _id: mockElectionId,
-        referralCode: 'VALID',
-        allowedDomain: 'college.edu',
-        name: 'Presidential Election'
-      };
-      Election.findOne.mockResolvedValue(mockElection);
-
-      const mockVoter = {
-        _id: 'voter-id-123',
-        name: 'Alice',
-        email: 'voter@college.edu',
-        votes: {
-          get: jest.fn().mockReturnValue(true)
-        }
-      };
-      Voter.findOne.mockResolvedValue(mockVoter);
-
+      otpService.createLoginChallenge.mockResolvedValue({
+        challengeId: 'd'.repeat(43), expiresInSeconds: 600,
+        delivery: { email: 'voter@college.edu', otp: '123456', voterName: 'Alice', electionName: 'E' }
+      });
       await voterLogin(req, res);
-
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-        role: 'voter',
-        user: expect.objectContaining({
-          alreadyVoted: true,
-          allowViewOnly: true
-        })
-      }));
+      const body = res.json.mock.calls[0][0];
+      expect(body.token).toBeUndefined();
+      expect(body.user).toBeUndefined();
+      expect(JSON.stringify(body)).not.toContain('123456');
     });
   });
 
@@ -120,6 +107,8 @@ describe('Controllers Unit Tests', () => {
       const voterId = new mongoose.Types.ObjectId().toString();
       const faceEncoding = Array(128).fill(0.1);
       req.body = { voterId, faceEncoding };
+      // Real JWT user ids are ObjectIds; the ownership check rejects anything else.
+      req.user = { userId: new mongoose.Types.ObjectId().toString(), role: 'commissioner' };
       
       const mockVoter = {
         _id: voterId,
@@ -133,6 +122,8 @@ describe('Controllers Unit Tests', () => {
 
       await uploadFaceEncoding(req, res);
 
+      // Ownership is checked against the authenticated commissioner.
+      expect(Election.findOne).toHaveBeenCalledWith({ _id: mockVoter.electionId, createdBy: req.user.userId });
       expect(mockVoter.faceEncoding).toEqual(faceEncoding);
       expect(res.status).toHaveBeenCalledWith(200);
     });

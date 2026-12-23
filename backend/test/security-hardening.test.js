@@ -1,76 +1,61 @@
 /**
- * Security Hardening Tests
- * Tests for all security features: HTTPS, Helmet, Account Lockout, Token Revocation, Rate Limiting, Encryption
+ * Security Hardening Tests (repaired in Phase 1 closure, finding M3).
+ *
+ * Previous version: broken Election fixture (non-existent startDate/endDate,
+ * missing required fields), non-existent routes (/api/elections/vote,
+ * /api/commissioner/elections) that "passed" on 404, two tests without any
+ * assertion, Redis-only revocation, and a shared database wiped with
+ * deleteMany({}). This version uses real fixtures and routes, exact status
+ * expectations, and an isolated, disposable database (see test/phase1/helpers.js).
  */
+const h = require('./phase1/helpers');
+h.setupTestEnv('hardening');
 
-process.env.MONGO_URI = process.env.MONGO_TEST_URI || 'mongodb://127.0.0.1:27017/voting-test';
+jest.mock('../utils/emailService', () => ({
+  sendOTPEmail: jest.fn().mockResolvedValue(true),
+  sendRegistrationEmail: jest.fn().mockResolvedValue(true),
+  sendFaceRegistrationEmail: jest.fn().mockResolvedValue(true)
+}));
+
 const request = require('supertest');
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Voter = require('../models/Voter');
-const ElectionCommissioner = require('../models/ElectionCommissioner');
-const Election = require('../models/Election');
-const { revokeToken, isTokenRevoked, trackToken } = require('../services/tokenRevocation');
+const VoterParticipation = require('../models/VoterParticipation');
+const { revokeToken, isTokenRevoked } = require('../services/tokenRevocation');
 const { encryptFaceEncoding, decryptFaceEncoding, isEncrypted, processFaceEncoding } = require('../services/encryptionService');
+const { _resetMemoryStore } = require('../middleware/redisRateLimit');
 
 describe('Security Hardening Tests', () => {
   let app;
-  let testCommissioner;
-  let testVoter;
+  let commissioner;
   let testElection;
-  let commissionerToken;
-  let voterToken;
 
   beforeAll(async () => {
-    // Connect to test database
-    await mongoose.connect(process.env.MONGO_TEST_URI || 'mongodb://127.0.0.1:27017/voting-test', {
-      useNewUrlParser: true,
-      useUnifiedTopology: true
-    });
-
-    // Load app
-    app = require('../server');
-  });
+    app = await h.connectApp();
+    commissioner = await h.makeCommissioner('hard');
+    testElection = await h.makeElection(commissioner.doc._id);
+  }, 30000);
 
   afterAll(async () => {
-    // Cleanup
-    await Voter.deleteMany({});
-    await ElectionCommissioner.deleteMany({});
-    await Election.deleteMany({});
-    await mongoose.connection.close();
+    await h.teardown();
   });
+
+  beforeEach(() => _resetMemoryStore());
 
   describe('Account Lockout Tests', () => {
     let lockoutVoter;
 
     beforeEach(async () => {
-      lockoutVoter = await Voter.create({
-        name: 'Lockout Test Voter',
-        email: 'lockout@example.com',
-        rollNumber: 'LOCKOUT001',
-        otp: await bcrypt.hash('123456', 10),
-        otpExpiry: new Date(Date.now() + 600000),
-        electionId: new mongoose.Types.ObjectId(),
-        failedLoginAttempts: 0,
-        accountLocked: false
-      });
-    });
-
-    afterEach(async () => {
-      await Voter.findByIdAndDelete(lockoutVoter._id);
+      lockoutVoter = (await h.makeVoter(testElection._id, { failedLoginAttempts: 0, accountLocked: false })).doc;
+      lockoutVoter = await Voter.findById(lockoutVoter._id).select('+failedLoginAttempts +accountLocked +accountLockedUntil');
     });
 
     it('should lock account after 5 failed attempts', async () => {
-      const { checkAccountLockout, recordFailedAttempt } = require('../middleware/accountLockout');
-      
-      // Simulate 5 failed attempts
+      const { recordFailedAttempt, isAccountLocked } = require('../middleware/accountLockout');
       for (let i = 0; i < 5; i++) {
         await recordFailedAttempt(lockoutVoter);
       }
-
-      // Check if locked
-      const { isAccountLocked } = require('../middleware/accountLockout');
       expect(isAccountLocked(lockoutVoter)).toBe(true);
       expect(lockoutVoter.accountLocked).toBe(true);
       expect(lockoutVoter.failedLoginAttempts).toBe(5);
@@ -78,75 +63,44 @@ describe('Security Hardening Tests', () => {
 
     it('should not lock account before 5 attempts', async () => {
       const { recordFailedAttempt, isAccountLocked } = require('../middleware/accountLockout');
-      
-      // Simulate 4 failed attempts
       for (let i = 0; i < 4; i++) {
         await recordFailedAttempt(lockoutVoter);
       }
-
       expect(isAccountLocked(lockoutVoter)).toBe(false);
       expect(lockoutVoter.accountLocked).toBe(false);
     });
 
     it('should unlock account after lockout period', async () => {
       const { recordFailedAttempt, isAccountLocked, LOCKOUT_DURATION_MINUTES } = require('../middleware/accountLockout');
-      
-      // Lock the account
       for (let i = 0; i < 5; i++) {
         await recordFailedAttempt(lockoutVoter);
       }
-
       expect(isAccountLocked(lockoutVoter)).toBe(true);
-
-      // Set lockout time to past
       lockoutVoter.accountLockedUntil = new Date(Date.now() - (LOCKOUT_DURATION_MINUTES * 60 * 1000) - 1000);
       await lockoutVoter.save();
-
-      // Check if unlocked
       expect(isAccountLocked(lockoutVoter)).toBe(false);
     });
   });
 
-  describe('Token Revocation Tests', () => {
-    it('should revoke a token', async () => {
-      const token = jwt.sign(
-        { userId: new mongoose.Types.ObjectId(), role: 'voter' },
-        process.env.JWT_SECRET || 'test-secret',
-        { expiresIn: '1h' }
-      );
-
-      const result = await revokeToken(token, 'test');
-      expect(result).toBe(true);
-
-      // Check if revoked
-      const revoked = await isTokenRevoked(token);
-      expect(revoked).toBe(true);
+  describe('Token Revocation Tests (MongoDB denylist, no Redis)', () => {
+    it('should revoke a token by its jti', async () => {
+      const v = await h.makeVoter(testElection._id);
+      const payload = jwt.decode(v.token);
+      expect(await isTokenRevoked(payload.jti)).toBe(false);
+      expect(await revokeToken(payload, 'test')).toBe(true);
+      expect(await isTokenRevoked(payload.jti)).toBe(true);
     });
 
-    it('should not revoke token if Redis unavailable', async () => {
-      // This test depends on Redis being unavailable
-      // In production, this should fail closed
-      const token = jwt.sign(
-        { userId: new mongoose.Types.ObjectId(), role: 'voter' },
-        process.env.JWT_SECRET || 'test-secret',
-        { expiresIn: '1h' }
-      );
-
-      // Test will pass if Redis is configured
-      const result = await revokeToken(token, 'test');
-      expect(typeof result).toBe('boolean');
+    it('should treat tokens without an identifier as revoked', async () => {
+      expect(await isTokenRevoked(undefined)).toBe(true);
+      expect(await revokeToken({ userId: 'x' }, 'test')).toBe(false);
     });
 
-    it('should track token for user', async () => {
-      const userId = new mongoose.Types.ObjectId().toString();
-      const token = jwt.sign(
-        { userId, role: 'voter' },
-        process.env.JWT_SECRET || 'test-secret',
-        { expiresIn: '1h' }
-      );
-
-      const result = await trackToken(token, userId);
-      expect(typeof result).toBe('boolean');
+    it('should store only the identifier, never the token', async () => {
+      const v = await h.makeVoter(testElection._id);
+      await revokeToken(jwt.decode(v.token), 'test');
+      const docs = await mongoose.connection.db.collection('revoked_tokens').find({}).toArray();
+      expect(JSON.stringify(docs)).not.toContain(v.token);
     });
   });
 
@@ -154,7 +108,6 @@ describe('Security Hardening Tests', () => {
     it('should encrypt face encoding', () => {
       const encoding = Array(128).fill(0.1);
       const encrypted = encryptFaceEncoding(encoding);
-
       expect(encrypted).toBeTruthy();
       expect(typeof encrypted).toBe('string');
       expect(isEncrypted(encrypted)).toBe(true);
@@ -162,9 +115,7 @@ describe('Security Hardening Tests', () => {
 
     it('should decrypt face encoding', () => {
       const encoding = Array(128).fill(0.1);
-      const encrypted = encryptFaceEncoding(encoding);
-      const decrypted = decryptFaceEncoding(encrypted);
-
+      const decrypted = decryptFaceEncoding(encryptFaceEncoding(encoding));
       expect(Array.isArray(decrypted)).toBe(true);
       expect(decrypted.length).toBe(128);
       expect(decrypted).toEqual(encoding);
@@ -172,325 +123,172 @@ describe('Security Hardening Tests', () => {
 
     it('should detect encrypted encodings', () => {
       const encoding = Array(128).fill(0.1);
-      const encrypted = encryptFaceEncoding(encoding);
-
-      expect(isEncrypted(encrypted)).toBe(true);
+      expect(isEncrypted(encryptFaceEncoding(encoding))).toBe(true);
       expect(isEncrypted(encoding)).toBe(false);
     });
 
     it('should handle encryption/decryption process automatically', () => {
       const encoding = Array(128).fill(0.1);
-      
-      // Encrypt
       const encrypted = processFaceEncoding(encoding, true);
       expect(isEncrypted(encrypted)).toBe(true);
-
-      // Decrypt
       const decrypted = processFaceEncoding(encrypted, false);
-      expect(Array.isArray(decrypted)).toBe(true);
       expect(decrypted).toEqual(encoding);
     });
 
     it('should throw error for invalid encoding format', () => {
-      expect(() => {
-        encryptFaceEncoding([1, 2, 3]); // Wrong length
-      }).toThrow();
+      expect(() => encryptFaceEncoding([1, 2, 3])).toThrow();
+    });
+
+    it('should refuse to encrypt with a weak key', () => {
+      const saved = process.env.FACE_ENCODING_ENCRYPTION_KEY;
+      process.env.FACE_ENCODING_ENCRYPTION_KEY = 'weak';
+      expect(() => encryptFaceEncoding(Array(128).fill(0.1))).toThrow();
+      process.env.FACE_ENCODING_ENCRYPTION_KEY = saved;
     });
   });
 
   describe('Security Middleware Integration Tests', () => {
+    let voterToken;
+
     beforeEach(async () => {
-      // Create test election
-      testElection = await Election.create({
-        name: 'Security Test Election',
-        description: 'Test election for security features',
-        startDate: new Date(),
-        endDate: new Date(Date.now() + 86400000),
-        posts: [
-          {
-            postName: 'President',
-            candidates: [{ name: 'Candidate 1' }]
-          }
-        ],
-        createdBy: new mongoose.Types.ObjectId()
-      });
-
-      // Create test voter
-      const hashedOtp = await bcrypt.hash('123456', 10);
-      testVoter = await Voter.create({
-        name: 'Security Test Voter',
-        email: 'security@example.com',
-        rollNumber: 'SEC001',
-        otp: hashedOtp,
-        otpExpiry: new Date(Date.now() + 600000),
-        electionId: testElection._id,
-        faceEncoding: Array(128).fill(0.1),
-        faceVerified: false
-      });
-
-      // Generate token
-      voterToken = jwt.sign(
-        { userId: testVoter._id, role: 'voter' },
-        process.env.JWT_SECRET || 'test-secret',
-        { expiresIn: '1h' }
-      );
-    });
-
-    afterEach(async () => {
-      await Voter.findByIdAndDelete(testVoter._id);
-      await Election.findByIdAndDelete(testElection._id);
+      const v = await h.makeVoter(testElection._id, { faceEncoding: Array(128).fill(0.1), faceRegistered: true });
+      voterToken = v.token;
     });
 
     it('should block requests with revoked tokens', async () => {
-      // Revoke the token
-      await revokeToken(voterToken, 'test');
-
-      // Try to use revoked token
-      const response = await request(app)
-        .get('/api/face/status')
-        .set('Authorization', `Bearer ${voterToken}`);
-
+      await revokeToken(jwt.decode(voterToken), 'test');
+      const response = await request(app).get('/api/face/status').set('Authorization', `Bearer ${voterToken}`);
       expect(response.status).toBe(401);
       expect(response.body.tokenRevoked).toBe(true);
     });
 
     it('should allow requests with valid tokens', async () => {
-      const response = await request(app)
-        .get('/api/face/status')
-        .set('Authorization', `Bearer ${voterToken}`);
-
+      const response = await request(app).get('/api/face/status').set('Authorization', `Bearer ${voterToken}`);
       expect(response.status).toBe(200);
     });
 
-    it('should enforce HTTPS in production', async () => {
-      // Set production mode
+    it('should enforce HTTPS in production', () => {
       const originalEnv = process.env.NODE_ENV;
+      const originalEnforce = process.env.ENFORCE_HTTPS;
       process.env.NODE_ENV = 'production';
-
+      process.env.ENFORCE_HTTPS = 'true';
       const { httpsEnforcement } = require('../middleware/httpsEnforcement');
-      
-      // Create mock request
-      const req = {
-        secure: false,
-        protocol: 'http',
-        get: (header) => null
-      };
-      
-      const res = {
-        redirect: (status, url) => {
-          return { status, url };
-        }
-      };
-
-      httpsEnforcement(req, res, () => {});
-
-      process.env.NODE_ENV = originalEnv;
+      const req = { secure: false, protocol: 'http', hostname: 'vote.example.test', originalUrl: '/api/health', get: () => null };
+      const res = { redirect: jest.fn() };
+      const next = jest.fn();
+      try {
+        httpsEnforcement(req, res, next);
+        expect(res.redirect).toHaveBeenCalledWith(301, 'https://vote.example.test/api/health');
+        expect(next).not.toHaveBeenCalled();
+      } finally {
+        process.env.NODE_ENV = originalEnv;
+        process.env.ENFORCE_HTTPS = originalEnforce;
+      }
     });
   });
 
   describe('Rate Limiting Tests', () => {
     it('should respect rate limits for login endpoint', async () => {
       const { checkRateLimit, RATE_LIMITS } = require('../middleware/redisRateLimit');
-      
       const config = RATE_LIMITS.login;
-      const identifier = 'test-ip';
-
-      // Test up to limit
       for (let i = 0; i < config.maxRequests; i++) {
-        const result = await checkRateLimit(identifier, 'login', config);
-        expect(result.allowed).toBe(true);
+        expect((await checkRateLimit('test-ip', 'login', config)).allowed).toBe(true);
       }
-
-      // Next request should be blocked
-      const result = await checkRateLimit(identifier, 'login', config);
-      expect(result.allowed).toBe(false);
+      expect((await checkRateLimit('test-ip', 'login', config)).allowed).toBe(false);
     });
 
     it('should respect rate limits for OTP endpoint', async () => {
       const { checkRateLimit, RATE_LIMITS } = require('../middleware/redisRateLimit');
-      
       const config = RATE_LIMITS.otp;
-      const identifier = 'test-ip-otp';
-
-      // OTP has stricter limit (3 requests)
       for (let i = 0; i < config.maxRequests; i++) {
-        const result = await checkRateLimit(identifier, 'otp', config);
-        expect(result.allowed).toBe(true);
+        expect((await checkRateLimit('test-ip-otp', 'otp', config)).allowed).toBe(true);
       }
-
-      // Next request should be blocked
-      const result = await checkRateLimit(identifier, 'otp', config);
-      expect(result.allowed).toBe(false);
+      expect((await checkRateLimit('test-ip-otp', 'otp', config)).allowed).toBe(false);
     });
   });
 
   describe('Security Headers Tests', () => {
-    it('should include security headers in production', async () => {
-      const originalEnv = process.env.NODE_ENV;
-      process.env.NODE_ENV = 'production';
-
-      const { helmetConfig } = require('../middleware/helmetConfig');
-
-      // Reset environment
-      process.env.NODE_ENV = originalEnv;
+    it('should include security headers on API responses', async () => {
+      const res = await request(app).get('/api/health');
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['x-frame-options']).toBeDefined();
+      expect(res.headers['x-powered-by']).toBeUndefined();
     });
 
-    it('should include HSTS header in production', async () => {
+    it('should include HSTS header in production', () => {
       const { hstsMiddleware } = require('../middleware/httpsEnforcement');
-      
-      const req = {};
-      const res = {
-        setHeader: (name, value) => {
-          res[name] = value;
-        }
-      };
-
+      const res = { setHeader: (name, value) => { res[name] = value; } };
       const originalEnv = process.env.NODE_ENV;
       process.env.NODE_ENV = 'production';
-
-      hstsMiddleware(req, res, () => {});
-
-      expect(res['Strict-Transport-Security']).toBeTruthy();
-
-      process.env.NODE_ENV = originalEnv;
+      try {
+        hstsMiddleware({}, res, () => {});
+        expect(res['Strict-Transport-Security']).toMatch(/max-age=\d+/);
+      } finally {
+        process.env.NODE_ENV = originalEnv;
+      }
     });
   });
 
   describe('Authentication Bypass Prevention Tests', () => {
-    it('should not allow voting without face verification when required', async () => {
+    const vote = (token) => request(app)
+      .post('/api/election/vote')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ electionId: String(testElection._id), post: 'President', candidate: 'Alice' });
+
+    it('should not allow voting without face verification when required (no encoding)', async () => {
       const originalEnv = process.env.FACE_VERIFICATION_REQUIRED;
       process.env.FACE_VERIFICATION_REQUIRED = 'true';
-
-      const voter = await Voter.create({
-        name: 'No Verification Voter',
-        email: 'noverification@example.com',
-        rollNumber: 'NOVER001',
-        otp: await bcrypt.hash('123456', 10),
-        otpExpiry: new Date(Date.now() + 600000),
-        electionId: testElection._id,
-        faceEncoding: null,  // No face encoding
-        faceVerified: false
-      });
-
-      const token = jwt.sign(
-        { userId: voter._id, role: 'voter' },
-        process.env.JWT_SECRET || 'test-secret',
-        { expiresIn: '1h' }
-      );
-
-      const response = await request(app)
-        .post('/api/elections/vote')
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          electionId: testElection._id,
-          post: 'President',
-          candidate: 'Candidate 1'
-        });
-
-      // Should fail with 403
-      expect([400, 403, 503]).toContain(response.status);
-
-      await Voter.findByIdAndDelete(voter._id);
-      process.env.FACE_VERIFICATION_REQUIRED = originalEnv;
+      try {
+        const v = await h.makeVoter(testElection._id, { faceVerified: false });
+        const response = await vote(v.token);
+        expect(response.status).toBe(403);
+        expect(response.body.requiresFaceEncoding).toBe(true);
+        expect(await VoterParticipation.countDocuments({ voterId: v.doc._id })).toBe(0);
+      } finally {
+        process.env.FACE_VERIFICATION_REQUIRED = originalEnv;
+      }
     });
 
     it('should not allow voting without face verification even with encoding', async () => {
       const originalEnv = process.env.FACE_VERIFICATION_REQUIRED;
       process.env.FACE_VERIFICATION_REQUIRED = 'true';
+      try {
+        const v = await h.makeVoter(testElection._id, { faceEncoding: Array(128).fill(0.1), faceRegistered: true, faceVerified: false });
+        const response = await vote(v.token);
+        expect(response.status).toBe(403);
+        expect(response.body.requiresFaceVerification).toBe(true);
+        expect(await VoterParticipation.countDocuments({ voterId: v.doc._id })).toBe(0);
+      } finally {
+        process.env.FACE_VERIFICATION_REQUIRED = originalEnv;
+      }
+    });
 
-      const voter = await Voter.create({
-        name: 'Not Verified Voter',
-        email: 'notverified@example.com',
-        rollNumber: 'NOTVER001',
-        otp: await bcrypt.hash('123456', 10),
-        otpExpiry: new Date(Date.now() + 600000),
-        electionId: testElection._id,
-        faceEncoding: Array(128).fill(0.1),
-        faceVerified: false  // Has encoding but not verified
-      });
-
-      const token = jwt.sign(
-        { userId: voter._id, role: 'voter' },
-        process.env.JWT_SECRET || 'test-secret',
-        { expiresIn: '1h' }
-      );
-
-      const response = await request(app)
-        .post('/api/elections/vote')
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          electionId: testElection._id,
-          post: 'President',
-          candidate: 'Candidate 1'
-        });
-
-      // Should fail with 403
-      expect([400, 403, 503]).toContain(response.status);
-
-      await Voter.findByIdAndDelete(voter._id);
-      process.env.FACE_VERIFICATION_REQUIRED = originalEnv;
+    it('should not accept a voter token that was not issued after OTP verification', async () => {
+      const { generateToken } = require('../config/jwt');
+      const v = await h.makeVoter(testElection._id);
+      const preOtp = generateToken(v.doc._id, 'voter');
+      expect((await vote(preOtp)).status).toBe(401);
     });
   });
 
   describe('Privilege Escalation Prevention Tests', () => {
     it('should prevent voters from accessing commissioner endpoints', async () => {
-      const voter = await Voter.create({
-        name: 'Privilege Test Voter',
-        email: 'privilege@example.com',
-        rollNumber: 'PRIV001',
-        otp: await bcrypt.hash('123456', 10),
-        otpExpiry: new Date(Date.now() + 600000),
-        electionId: testElection._id,
-        faceEncoding: Array(128).fill(0.1),
-        faceVerified: true,
-        faceVerificationExpiry: new Date(Date.now() + 1800000)
-      });
-
-      const voterToken = jwt.sign(
-        { userId: voter._id, role: 'voter' },
-        process.env.JWT_SECRET || 'test-secret',
-        { expiresIn: '1h' }
-      );
-
-      // Try to access commissioner endpoint
-      const response = await request(app)
-        .get('/api/commissioner/elections')
-        .set('Authorization', `Bearer ${voterToken}`);
-
-      // Should be unauthorized
-      expect([401, 403, 404]).toContain(response.status);
-
-      await Voter.findByIdAndDelete(voter._id);
+      const v = await h.makeVoter(testElection._id, { faceEncoding: Array(128).fill(0.1), faceRegistered: true, faceVerified: true });
+      const auth = { Authorization: `Bearer ${v.token}` };
+      expect((await request(app).get('/api/election/votes').set(auth)).status).toBe(403);
+      expect((await request(app).get(`/api/voters/${testElection._id}`).set(auth)).status).toBe(403);
+      expect((await request(app).get(`/api/election/${testElection._id}/detailed-analytics`).set(auth)).status).toBe(403);
+      expect((await request(app).post('/api/election/create').set(auth).send({})).status).toBe(403);
+      expect((await request(app).post('/api/face/upload').set(auth).send({})).status).toBe(403);
     });
 
     it('should prevent commissioner from voting', async () => {
-      const commissioner = await ElectionCommissioner.create({
-        name: 'Test Election Commissioner',
-        email: 'commissioner@example.com',
-        password: await bcrypt.hash('password123', 10),
-        role: 'commissioner'
-      });
-
-      const commissionerToken = jwt.sign(
-        { userId: commissioner._id, role: 'commissioner' },
-        process.env.JWT_SECRET || 'test-secret',
-        { expiresIn: '1h' }
-      );
-
-      // Try to vote (voter endpoint)
       const response = await request(app)
-        .post('/api/elections/vote')
-        .set('Authorization', `Bearer ${commissionerToken}`)
-        .send({
-          electionId: testElection._id,
-          post: 'President',
-          candidate: 'Candidate 1'
-        });
-
-      // Should be unauthorized or forbidden
-      expect([401, 403, 404]).toContain(response.status);
-
-      await ElectionCommissioner.findByIdAndDelete(commissioner._id);
+        .post('/api/election/vote')
+        .set('Authorization', `Bearer ${commissioner.token}`)
+        .send({ electionId: String(testElection._id), post: 'President', candidate: 'Alice' });
+      expect(response.status).toBe(403);
+      expect(await VoterParticipation.countDocuments({ electionId: testElection._id })).toBe(0);
     });
   });
 });

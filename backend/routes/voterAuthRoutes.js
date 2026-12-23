@@ -1,13 +1,36 @@
 const express = require("express");
-const { voterLogin } = require("../controllers/voterAuthController");
+const { voterLogin, verifyVoterOtp } = require("../controllers/voterAuthController");
 const authMiddleware = require("../middleware/authMiddleware");
 const roleCheck = require("../middleware/roleMiddleware");
 const { validateVoterLogin, handleValidationErrors } = require("../middleware/validationMiddleware");
 
+const { rateLimitMiddleware } = require("../middleware/redisRateLimit");
+
 const router = express.Router();
 
-// 🔐 Voter login (domain + referral check)
-router.post("/login", validateVoterLogin, handleValidationErrors, voterLogin);
+// Per client IP (generous, campus NAT) and per account (email + election code).
+const voterLoginIpLimit = rateLimitMiddleware("voterLoginIp", {
+    keyGenerator: (req) => `ip:${req.ip}`
+});
+const voterLoginAccountLimit = rateLimitMiddleware("voterLoginAccount", {
+    keyGenerator: (req) => {
+        const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        const code = typeof req.body?.referralCode === "string" ? req.body.referralCode.trim() : "";
+        return email ? `acct:${email}:${code}` : null;
+    }
+});
+
+// Unauthenticated OTP verification: per-IP throttle (guesses are hard-capped
+// by the per-account DB counter in services/otpVerification.js).
+const voterOtpIpLimit = rateLimitMiddleware("voterOtpIp", {
+    keyGenerator: (req) => `ip:${req.ip}`
+});
+
+// 🔐 Step 1: request a login code (never issues a token; generic response)
+router.post("/login", voterLoginIpLimit, voterLoginAccountLimit, validateVoterLogin, handleValidationErrors, voterLogin);
+
+// 🔐 Step 2: verify the code -> the only way to obtain a voter JWT
+router.post("/verify-otp", voterOtpIpLimit, verifyVoterOtp);
 
 const Voter = require("../models/Voter");
 

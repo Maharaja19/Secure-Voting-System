@@ -6,7 +6,9 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
 
 # Server socket
-bind = f"0.0.0.0:{os.getenv('PORT', '5001')}"
+# Loopback by default (backend on the same host). Set ML_BIND_HOST to a private
+# interface only if the backend runs elsewhere; never expose this publicly.
+bind = f"{os.getenv('ML_BIND_HOST', '127.0.0.1')}:{os.getenv('PORT', '5001')}"
 backlog = 2048
 
 # Worker processes

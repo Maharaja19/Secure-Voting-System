@@ -156,7 +156,7 @@ const addVoter = async (req, res) => {
         try {
             await sendRegistrationEmail(voter.email, election.referralCode, voter.name, electionDetails);
         } catch (emailError) {
-            console.error("Failed to send registration email to", voter.email, ":", emailError.message);
+            console.error(`Failed to send registration email for voter ${voter._id}:`, emailError.message);
         }
 
         res.status(201).json({
